@@ -1,0 +1,137 @@
+@baseUrl = http://localhost:8080/universidad/api
+
+
+###1. Crear Año Lectivo (El contenedor temporal)
+POST {{baseUrl}}/anioslectivos
+Content-Type: application/json
+
+{
+"anio": 2026,
+"fechaInicio": {
+  "year": 2026,
+  "month": 3,
+  "day": 1
+},
+"fechaFin": {
+  "year": 2026,
+  "month": 12,
+  "day": 15
+}
+}
+
+###2. Crear Cursos (La estructura académica)
+
+POST {{baseUrl}}/cursos
+Content-Type: application/json
+
+{
+"nivel": 1,
+"division": 1
+}
+
+###
+POST {{baseUrl}}/cursos
+Content-Type: application/json
+
+{
+"nivel": 1,
+"division": 2
+}
+
+###3. Crear Ciclo Lectivo (Une el Año con el Curso)
+#Vinculamos el Año 2026 (id:1) con el Curso 1ro 1ra (id:1)
+POST {{baseUrl}}/ciclos
+Content-Type: application/json
+
+{
+"anioLectivo": { "id": 1 },
+"curso": { "id": 1 },
+"salon": 101,
+"cantidadAlumnos": 30,
+"preceptor": "Carlos Gardel"
+}
+
+###4. Crear Alumnos (Independientes de los ciclos)
+POST {{baseUrl}}/alumnos
+Content-Type: application/json
+
+{
+"dni": 40123456,
+"nombre": "Lautaro",
+"apellido": "Brancatti"
+}
+
+###
+POST {{baseUrl}}/alumnos
+Content-Type: application/json
+
+{
+"dni": 41987654,
+"nombre": "Ada",
+"apellido": "Lovelace"
+}
+
+###
+POST {{baseUrl}}/alumnos
+Content-Type: application/json
+
+{
+  "dni": 41999654,
+  "nombre": "Eva",
+  "apellido": "Peters"
+}
+
+###5. Crear Inscripciones (Matricular a los alumnos en el ciclo)
+#Inscribimos a Lautaro (id:1) en el Ciclo de 1ro 1ra 2026 (id:1)
+POST {{baseUrl}}/inscripciones
+Content-Type: application/json
+
+{
+"alumno": { "dni": 40123456 },
+"cicloLectivo": { "id": 1 },
+"fechaInscripcion": {
+  "year": 2026,
+  "month": 2,
+  "day": 15
+},
+"activo": true
+}
+
+###
+POST {{baseUrl}}/inscripciones
+Content-Type: application/json
+
+{
+  "alumno": { "dni": 41999654 },
+  "cicloLectivo": { "id": 1 },
+  "fechaInscripcion": {
+    "year": 2026,
+    "month": 2,
+    "day": 15
+  },
+  "activo": true
+}
+
+###Inscribimos a Ada (id:2) en el mismo Ciclo (id:1)
+POST {{baseUrl}}/inscripciones
+Content-Type: application/json
+
+{
+"alumno": { "dni": 41987654 },
+"cicloLectivo": { "id": 1 },
+"fechaInscripcion": {
+  "year": 2026,
+  "month": 2,
+  "day": 16
+},
+"activo": true
+}
+
+###6. VERIFICACIÓN FINAL: Obtener el Ciclo Lectivo con sus datos anidados
+GET {{baseUrl}}/ciclos/1
+Accept: application/json
+
+###7. VERIFICACIÓN FINAL: Obtener un Alumno
+
+GET {{baseUrl}}/alumnos/41987654
+Accept: application/json

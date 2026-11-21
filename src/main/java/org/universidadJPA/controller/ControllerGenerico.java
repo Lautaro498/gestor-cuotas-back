@@ -1,0 +1,42 @@
+package org.universidadJPA.controller;
+
+import org.universidadJPA.data.DataGenerico;
+import org.universidadJPA.entities.EntityInterface;
+
+import java.util.List;
+
+public class ControllerGenerico<T extends EntityInterface, D extends  DataGenerico<T>> implements ControllerInterface<T> {
+
+    // Protected permite que AlumnoControllerImpl use este mismo DAO
+    protected DataGenerico<T> dao;
+
+
+
+    public ControllerGenerico(D daoEspecifico) {
+        this.dao = daoEspecifico;
+    }
+
+
+
+    public T add(T entidad) throws Exception {
+        // Comportamiento por defecto: guardar sin hacer preguntas
+        return dao.add(entidad);
+    }
+
+
+    public List<T> getAll() throws Exception {
+        return dao.getAll();
+    }
+
+    public T findOne(T entidad) {
+        return dao.getById(entidad);
+    }
+
+    public void delete(T entidad) throws Exception {
+        dao.delete(entidad);
+    }
+
+    public T update(T entidad) throws Exception {
+        return dao.update(entidad);
+    }
+}

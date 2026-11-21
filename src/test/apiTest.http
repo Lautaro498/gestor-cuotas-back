@@ -1,0 +1,26 @@
+### Obtener todos los alumnos
+GET http://localhost:8080/universidad/api/alumnos
+
+### Obtener alumno por ID (DNI)
+GET http://localhost:8080/universidad/api/alumnos/40984765
+
+### Obtener alumno por APELLIDO
+GET http://localhost:8080/universidad/api/alumnos?apellido=messi
+
+### Crear un alumno (Ojo a la línea en blanco obligatoria antes del JSON)
+POST http://localhost:8080/universidad/api/alumnos
+Content-Type: application/json
+
+{
+    "dni": 40984765,
+    "nombre": "Elian",
+    "apellido": "Messi",
+    "fechaNacimiento": {
+      "year": 2010,
+      "month": 10,
+      "day": 24
+    },
+    "direccion": "Av. Seco 901",
+    "telefono": "341-5551234",
+    "email": "elian.messi.falso@email.com"
+}

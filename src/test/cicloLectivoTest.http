@@ -1,0 +1,49 @@
+### Variables globales (Ajusta el puerto y el nombre de tu contexto)
+@baseUrl = http://localhost:8080/universidad/api
+
+### ==========================================
+### CICLOS LECTIVOS API
+### ==========================================
+
+### 1. Obtener todos los ciclos lectivos
+GET {{baseUrl}}/ciclos
+Accept: application/json
+
+### 2. Obtener un ciclo lectivo específico (Ejemplo ID: 1)
+GET {{baseUrl}}/ciclos/1
+Accept: application/json
+
+### 3. Crear un nuevo ciclo lectivo
+# IMPORTANTE: "anioLectivo" y "curso" deben referenciar IDs que ya existan en sus respectivas tablas.
+POST {{baseUrl}}/ciclos
+Content-Type: application/json
+
+{
+  "anioLectivo": { "id": 1 },
+  "curso": { "id": 1 },
+  "salon": 105,
+  "cantidadAlumnos": 30,
+  "preceptor": "Juan Pérez"
+}
+
+### 4. Modificar un ciclo lectivo existente
+# IMPORTANTE: Debes incluir el "id" del ciclo que quieres actualizar.
+PUT {{baseUrl}}/ciclos
+Content-Type: application/json
+
+{
+  "id": 1,
+  "anioLectivo": { "id": 1 },
+  "curso": { "id": 1 },
+  "salon": 106,
+  "cantidadAlumnos": 32,
+  "preceptor": "María Gómez"
+}
+
+### 5. Eliminar un ciclo lectivo
+DELETE {{baseUrl}}/ciclos
+Content-Type: application/json
+
+{
+  "id": 1
+}
