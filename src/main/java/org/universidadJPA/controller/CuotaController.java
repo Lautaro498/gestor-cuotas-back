@@ -1,15 +1,62 @@
 package org.universidadJPA.controller;
 
-import org.universidadJPA.data.DataCurso;
-import org.universidadJPA.data.DataGenerico;
-import org.universidadJPA.entities.CicloLectivo;
-import org.universidadJPA.entities.Cuota;
-import org.universidadJPA.entities.Curso;
+import jakarta.persistence.EntityManager;
+import org.universidadJPA.data.*;
+import org.universidadJPA.entities.*;
 
-public class CuotaController extends ControllerGenerico<Cuota, DataGenerico<Cuota>>{
+import java.math.BigDecimal;
+import java.math.RoundingMode;
+import java.util.List;
+import java.util.Set;
 
+public class CuotaController extends ControllerGenerico<Cuota, DataCuota>{
+
+    DataAlumno alumnoDao;
+    DataGenerico<CicloLectivo> cicloDao;
     public CuotaController() {
-        super(new DataGenerico<>(Cuota.class));
+        super(new DataCuota());
+        alumnoDao = new DataAlumno();
+        cicloDao = new DataGenerico<>(CicloLectivo.class);
+    }
+
+    @Override
+    public Cuota add(Cuota nuevaCuota) throws Exception {
+        if (nuevaCuota.getAlumno() == null || nuevaCuota.getAlumno().getId() == null) {
+            throw new IllegalArgumentException("Debe indicar el ID del alumno.");
+        }
+        if (nuevaCuota.getCicloLectivo() == null || nuevaCuota.getCicloLectivo().getId() == null) {
+            throw new IllegalArgumentException("Debe indicar el ID del ciclo lectivo.");
+        }
+
+        Alumno alumno = alumnoDao.getById(nuevaCuota.getAlumno());
+        if (alumno == null) {
+            throw new IllegalArgumentException("No existe el alumno con ID: " + nuevaCuota.getAlumno().getId());
+        }
+
+        CicloLectivo ciclo = cicloDao.getById(nuevaCuota.getCicloLectivo());
+        if (ciclo == null) {
+            throw new IllegalArgumentException("No existe el ciclo lectivo con ID: " + nuevaCuota.getCicloLectivo().getId());
+        }
+
+        nuevaCuota.setAlumno(alumno);
+        nuevaCuota.setCicloLectivo(ciclo);
+
+        return super.add(nuevaCuota);
+    }
+
+
+
+
+    public Cuota addPagoCuota(Pago p)  {
+        Cuota cuota = dao.getById(p.getCuota()); // Ya trae cuota + pagos en memoria
+        if (cuota == null) {
+            throw new IllegalArgumentException("La cuota no existe.");
+        }
+
+        cuota.registrarNuevoPago(p); // Valida en memoria y enlaza el pago
+
+        // El merge del update() guarda el Pago nuevo y actualiza pagoCompleto en la misma transaccion
+        return dao.update(cuota);
     }
 
     public void generarCuotas(CicloLectivo cl){
@@ -23,5 +70,8 @@ public class CuotaController extends ControllerGenerico<Cuota, DataGenerico<Cuot
 
 
     }
+
+
+
 
 }
