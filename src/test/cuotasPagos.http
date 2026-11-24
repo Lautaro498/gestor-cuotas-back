@@ -1,0 +1,188 @@
+@baseUrl = http://localhost:8080/universidad/api
+@cuotaId = 1
+
+### ============================================================
+### 0. PREPARACION (Opcional: crear o verificar la cuota base)
+### ============================================================
+
+### 0.1 Listar cuotas existentes para verificar IDs e importes
+GET {{baseUrl}}/cuotas
+Accept: application/json
+
+### 0.2 Crear una cuota de prueba por $50.000 (ajustar IDs de alumno y cicloLectivo)
+# Esperado: 201 Created | pagoCompleto: false
+POST {{baseUrl}}/cuotas
+Content-Type: application/json
+
+{
+  "alumno": { "dni": 40123456 },
+  "cicloLectivo": { "id": 1 },
+  "mes": 5,
+  "importeBase": 50000.00,
+  "porcentajeDescuento": 0.00,
+  "importe": 50000.00,
+  "vencimiento": {
+    "year": 2026,
+    "month": 5,
+    "day": 10
+  },
+  "codigoPago": "CUOTA-TEST-001",
+  "pagoCompleto": false
+}
+
+### 0.3 Verificar estado inicial de la cuota antes de pagar
+GET {{baseUrl}}/cuotas/{{cuotaId}}
+Accept: application/json
+
+
+### ============================================================
+### 1. CAMINO FELIZ: PAGOS PARCIALES
+### ============================================================
+
+### 1.1 Primer pago parcial ($20.000) SIN fecha (prueba default LocalDate.now())
+# Esperado: 201 Created | Saldo restante: $30.000 | cuota.pagoCompleto: false
+POST {{baseUrl}}/pagos
+Content-Type: application/json
+
+{
+  "cuota": { "id": {{cuotaId}} },
+  "formaPago": "TRANSFERENCIA",
+  "importe": 20000.00
+}
+
+### 1.2 Segundo pago parcial ($15.000) CON fecha explicita
+# Esperado: 201 Created | Acumulado: $35.000 | Saldo restante: $15.000 | cuota.pagoCompleto: false
+POST {{baseUrl}}/pagos
+Content-Type: application/json
+
+{
+  "cuota": { "id": {{cuotaId}} },
+  "fecha": {
+    "year": 2026,
+    "month": 5,
+    "day": 5
+  },
+  "formaPago": "EFECTIVO",
+  "importe": 15000.00
+}
+
+### 1.3 Consultar historial parcial de pagos de la cuota
+# Esperado: 200 OK | Array con 2 pagos ($20.000 y $15.000)
+GET {{baseUrl}}/pagos?cuotaId={{cuotaId}}
+Accept: application/json
+
+
+### ============================================================
+### 2. VALIDACIONES DE NEGOCIO (ERRORES ESPERADOS)
+### ============================================================
+
+### 2.1 Error: Importe igual a cero
+# Esperado: 400 Bad Request | "El importe del pago debe ser mayor a cero."
+POST {{baseUrl}}/pagos
+Content-Type: application/json
+
+{
+  "cuota": { "id": {{cuotaId}} },
+  "formaPago": "EFECTIVO",
+  "importe": 0.00
+}
+
+### 2.2 Error: Importe negativo
+# Esperado: 400 Bad Request | "El importe del pago debe ser mayor a cero."
+POST {{baseUrl}}/pagos
+Content-Type: application/json
+
+{
+  "cuota": { "id": {{cuotaId}} },
+  "formaPago": "EFECTIVO",
+  "importe": -5000.00
+}
+
+### 2.3 Error: Sin cuota asignada
+# Esperado: 400 Bad Request | "Debe indicar el ID de la cuota."
+POST {{baseUrl}}/pagos
+Content-Type: application/json
+
+{
+  "formaPago": "EFECTIVO",
+  "importe": 5000.00
+}
+
+### 2.4 Error: Cuota inexistente
+# Esperado: 400 Bad Request | "La cuota no existe."
+POST {{baseUrl}}/pagos
+Content-Type: application/json
+
+{
+  "cuota": { "id": 99999 },
+  "formaPago": "TRANSFERENCIA",
+  "importe": 5000.00
+}
+
+### 2.5 Error: Sobrepago (intenta pagar $20.000 cuando solo restan $15.000)
+# Esperado: 400 Bad Request | "El pago excede el saldo pendiente de $15000.00"
+POST {{baseUrl}}/pagos
+Content-Type: application/json
+
+{
+  "cuota": { "id": {{cuotaId}} },
+  "formaPago": "MERCADO_PAGO",
+  "importe": 20000.00
+}
+
+
+### ============================================================
+### 3. CANCELACION TOTAL Y BLOQUEO POSTERIOR
+### ============================================================
+
+### 3.1 Pago final por el saldo exacto restante ($15.000)
+# Esperado: 201 Created | Acumulado: $50.000 | cuota.pagoCompleto pasa a true
+POST {{baseUrl}}/pagos
+Content-Type: application/json
+
+{
+  "cuota": { "id": {{cuotaId}} },
+  "formaPago": "MERCADO_PAGO",
+  "importe": 15000.00
+}
+
+### 3.2 Verificar en BBDD que la cuota quedo con pagoCompleto = true
+# Esperado: 200 OK | pagoCompleto: true
+GET {{baseUrl}}/cuotas/{{cuotaId}}
+Accept: application/json
+
+### 3.3 Error: Intentar registrar un pago sobre una cuota ya saldada
+# Esperado: 409 Conflict (o 400 segun tu ServletGenerico) | "La cuota ya se encuentra completamente pagada."
+POST {{baseUrl}}/pagos
+Content-Type: application/json
+
+{
+  "cuota": { "id": {{cuotaId}} },
+  "formaPago": "EFECTIVO",
+  "importe": 1000.00
+}
+
+
+### ============================================================
+### 4. CONSULTAS GENERALES Y FILTROS DE PAGO
+### ============================================================
+
+### 4.1 Listar todos los pagos de la cuota completa
+# Esperado: 200 OK | Array con los 3 pagos ($20.000, $15.000, $15.000)
+GET {{baseUrl}}/pagos?cuotaId={{cuotaId}}
+Accept: application/json
+
+### 4.2 Listar todos los pagos registrados en el sistema
+# Esperado: 200 OK
+GET {{baseUrl}}/pagos
+Accept: application/json
+
+### 4.3 Obtener un pago especifico por ID
+# Esperado: 200 OK
+GET {{baseUrl}}/pagos/1
+Accept: application/json
+
+### 4.4 Error: Parametro cuotaId no numerico
+# Esperado: 400 Bad Request | "cuotaId debe ser un numero valido"
+GET {{baseUrl}}/pagos?cuotaId=abc
+Accept: application/json
