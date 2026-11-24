@@ -22,7 +22,9 @@ public class DataGenerico<T extends EntityInterface> {
             em.getTransaction().commit();
             return entidad;
         } catch (Exception e) {
-            em.getTransaction().rollback();
+            if (em.getTransaction().isActive()) {
+                em.getTransaction().rollback();
+            }
             throw new RuntimeException("Error al guardar: " + e.getMessage());
         } finally {
             em.close();
@@ -80,7 +82,9 @@ public class DataGenerico<T extends EntityInterface> {
             em.getTransaction().commit();
 
         } catch (Exception e) {
-            em.getTransaction().rollback();
+            if (em.getTransaction().isActive()) {
+                em.getTransaction().rollback();
+            };
             e.printStackTrace();
         } finally {
             em.close();
@@ -101,7 +105,9 @@ public class DataGenerico<T extends EntityInterface> {
             }
             em.getTransaction().commit();
         } catch (Exception e) {
-            em.getTransaction().rollback();
+            if (em.getTransaction().isActive()) {
+                em.getTransaction().rollback();
+            };
             throw new RuntimeException("Error al eliminar: " + e.getMessage());
         } finally {
             em.close();

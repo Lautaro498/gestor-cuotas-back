@@ -12,7 +12,7 @@ public class DataAlumno extends DataGenerico<Alumno>{
         super(Alumno.class);
     }
 
-    public List<Alumno> getByApellido(Alumno a) {
+    public List<Alumno> getByApellido(Alumno a) throws Exception{
         EntityManager em = EntityManagerUtil.getEntityManager();
         try {
             String apellidoBuscado = a.getApellido();
