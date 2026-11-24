@@ -1,5 +1,5 @@
 <component name="ArtifactManager">
-  <artifact type="exploded-war" name="UniversidadJPA:war exploded">
+  <artifact type="exploded-war" build-on-make="true" name="UniversidadJPA:war exploded">
     <output-path>$PROJECT_DIR$/out/artifacts/UniversidadJPA_war_exploded</output-path>
     <root id="root">
       <element id="directory" name="WEB-INF">
@@ -29,6 +29,7 @@
           <element id="library" level="project" name="Maven: org.hibernate.orm:hibernate-community-dialects:6.4.4.Final" />
           <element id="library" level="project" name="Maven: com.google.code.gson:gson:2.14.0" />
           <element id="library" level="project" name="Maven: com.google.errorprone:error_prone_annotations:2.48.0" />
+          <element id="library" level="project" name="Maven: org.postgresql:postgresql:42.7.14" />
         </element>
       </element>
       <element id="javaee-facet-resources" facet="UniversidadJPA/web/Web" />

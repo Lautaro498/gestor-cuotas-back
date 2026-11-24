@@ -30,7 +30,7 @@ public class CicloLectivo implements EntityInterface {
 	private int salon;
 
 	@Expose
-	@Formula("(SELECT COUNT(*) FROM inscripciones i WHERE i.ciclo_lectivo_id = id AND i.activo = 1)")
+	@Formula("(SELECT COUNT(*) FROM inscripciones i WHERE i.ciclolectivo_id = id AND i.activo = TRUE)")
 	private Integer cantidadAlumnos;
 
 

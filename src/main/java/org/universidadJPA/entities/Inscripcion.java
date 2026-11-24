@@ -8,7 +8,7 @@ import java.util.Objects;
 @Entity
 @Table(name = "inscripciones", uniqueConstraints = {
         // Evita duplicar la matrícula del mismo alumno en el mismo ciclo
-        @UniqueConstraint(columnNames = {"alumno_id", "ciclo_lectivo_id"})
+        @UniqueConstraint(columnNames = {"alumno_id", "cicloLectivo_id"})
 })
 public class Inscripcion implements EntityInterface {
 
@@ -26,7 +26,7 @@ public class Inscripcion implements EntityInterface {
     // Relación "hacia arriba" - Lleva @Expose para identificar el año y curso
     @Expose
     @ManyToOne(fetch = FetchType.EAGER)
-    @JoinColumn(name = "ciclo_lectivo_id", nullable = false)
+    @JoinColumn(name = "cicloLectivo_id", nullable = false)
     private CicloLectivo cicloLectivo;
 
     @Expose

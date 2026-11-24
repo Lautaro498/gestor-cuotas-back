@@ -64,9 +64,10 @@ public class CuotaController extends ControllerGenerico<Cuota, DataCuota>{
         //Dado un importe utilizar el importe para todas esas cuotas.
 
         //Verificar: 1. El cilo lectivo NO tiene alumnos. -> NADA
-        //2. Ya se ha generado la cuota de ese mes (CA: Lo delego al motor BBDD?)
+        //2. Ya se ha generado la cuota de ese mes (CA: Lo delego al motor BBDD?) -> Si el intervalo tiene
+        // cuotas no generadas pueden generarse y devolver, sin recrearlas.
         //3. Si el alumno tiene BECA? -> Aplica los descuentos y la cuota debe registrar las becas aplicadas.
-        //4.
+        //4. Si el intervalo excede al ciclo lectivo -> Se informa error
 
 
     }

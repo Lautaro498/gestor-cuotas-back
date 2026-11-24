@@ -29,6 +29,13 @@
             <version>3.45.1.0</version>
         </dependency>
 
+        <!-- 2. El Driver de POSTGRESQL -->
+        <dependency>
+            <groupId>org.postgresql</groupId>
+            <artifactId>postgresql</artifactId>
+            <version>42.7.14</version>
+        </dependency>
+
         <!-- 3. El traductor de SQLite para Hibernate -->
         <dependency>
             <groupId>org.hibernate.orm</groupId>
