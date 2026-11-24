@@ -12,7 +12,7 @@ import java.util.Set;
 
 @Entity
 @Table(name = "cuotas", uniqueConstraints = {
-		@UniqueConstraint(columnNames = {"alumno_id", "cicloLectivo_id", "mes"})
+		@UniqueConstraint(columnNames = {"inscripcion_id", "mes"})
 })
 public class Cuota implements EntityInterface {
 
@@ -26,13 +26,8 @@ public class Cuota implements EntityInterface {
 	// ==========================================
 	@Expose
 	@ManyToOne(fetch = FetchType.EAGER)
-	@JoinColumn(name = "alumno_id", nullable = false)
-	private Alumno alumno;
-
-	@Expose
-	@ManyToOne(fetch = FetchType.EAGER)
-	@JoinColumn(name = "cicloLectivo_id", nullable = false)
-	private CicloLectivo cicloLectivo;
+	@JoinColumn(name = "inscripcion_id", nullable = false)
+	private Inscripcion inscripcion;
 
 	// Opcional (nullable = true): una cuota puede generarse sin beca asignada
 	@Expose
@@ -80,10 +75,9 @@ public class Cuota implements EntityInterface {
 	public Cuota() {
 	}
 
-	public Cuota(Alumno alumno, CicloLectivo cicloLectivo, Integer mes, BigDecimal importeBase,
+	public Cuota(Inscripcion inscripcion, Integer mes, BigDecimal importeBase,
 				 LocalDate vencimiento, String codigoPago, BecaAlumno becaAlumno, boolean pagoCompleto) {
-		this.alumno = alumno;
-		this.cicloLectivo = cicloLectivo;
+		this.inscripcion= inscripcion;
 		this.mes = mes;
 		this.importeBase = importeBase;
 		this.vencimiento = vencimiento;
@@ -200,8 +194,7 @@ public class Cuota implements EntityInterface {
 		if (this == o) return true;
 		if (!(o instanceof Cuota)) return false;
 		Cuota cuota = (Cuota) o;
-		return Objects.equals(this.getAlumno(), cuota.getAlumno()) &&
-				Objects.equals(this.getCicloLectivo(), cuota.getCicloLectivo()) &&
+		return Objects.equals(this.getInscripcion(), cuota.getInscripcion()) &&
 				Objects.equals(this.getMes(), cuota.getMes());
 	}
 
@@ -219,11 +212,21 @@ public class Cuota implements EntityInterface {
 	@Override
 	public void setId(Integer id) { this.id = id; }
 
-	public Alumno getAlumno() { return alumno; }
-	public void setAlumno(Alumno alumno) { this.alumno = alumno; }
+	public Inscripcion getInscripcion() {
+		return inscripcion;
+	}
 
-	public CicloLectivo getCicloLectivo() { return cicloLectivo; }
-	public void setCicloLectivo(CicloLectivo cicloLectivo) { this.cicloLectivo = cicloLectivo; }
+	public void setInscripcion(Inscripcion inscripcion) {
+		this.inscripcion = inscripcion;
+	}
+
+	public Alumno getAlumno() {
+		return this.getInscripcion().getAlumno();
+	}
+
+	public CicloLectivo getCicloLectivo() {
+		return this.getInscripcion().getCicloLectivo();
+	}
 
 	public BecaAlumno getBecaAlumno() { return becaAlumno; }
 	public void setBecaAlumno(BecaAlumno becaAlumno) { this.becaAlumno = becaAlumno; }

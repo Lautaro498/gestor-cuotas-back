@@ -45,9 +45,6 @@ public class Alumno implements EntityInterface{
     private Set<Inscripcion> inscripciones = new HashSet<>();
 
     @OneToMany(mappedBy = "alumno", cascade = CascadeType.ALL, orphanRemoval = true)
-    private Set<Cuota> cuotas = new HashSet<>();
-
-    @OneToMany(mappedBy = "alumno", cascade = CascadeType.ALL, orphanRemoval = true)
     private Set<BecaAlumno> becasAsignadas = new HashSet<>();
 
     public Alumno() {
@@ -99,16 +96,6 @@ public class Alumno implements EntityInterface{
     public void addInscripcion(Inscripcion insc){
         this.inscripciones.add(insc);
     }
-
-    public Set<Cuota> getCuotas() {
-        return cuotas;
-    }
-
-    public void setCuotas(Set<Cuota> cuotas) {
-        this.cuotas = cuotas;
-    }
-
-    public void addCuota(Cuota c) {this.cuotas.add(c);}
 
     public Set<BecaAlumno> getBecasAsignadas() {
         return becasAsignadas;

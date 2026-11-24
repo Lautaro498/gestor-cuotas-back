@@ -13,10 +13,12 @@ public class CuotaController extends ControllerGenerico<Cuota, DataCuota>{
 
     DataAlumno alumnoDao;
     DataGenerico<CicloLectivo> cicloDao;
+    DataGenerico<Inscripcion> inscripcionDao;
     public CuotaController() {
         super(new DataCuota());
         alumnoDao = new DataAlumno();
         cicloDao = new DataGenerico<>(CicloLectivo.class);
+        inscripcionDao = new DataGenerico<>(Inscripcion.class);
     }
 
     @Override
@@ -28,18 +30,12 @@ public class CuotaController extends ControllerGenerico<Cuota, DataCuota>{
             throw new IllegalArgumentException("Debe indicar el ID del ciclo lectivo.");
         }
 
-        Alumno alumno = alumnoDao.getById(nuevaCuota.getAlumno());
-        if (alumno == null) {
-            throw new IllegalArgumentException("No existe el alumno con ID: " + nuevaCuota.getAlumno().getId());
+        Inscripcion inscripcion = inscripcionDao.getById(nuevaCuota.getInscripcion());
+        if(inscripcion==null) {
+            throw new IllegalArgumentException("La inscripción no existe");
         }
 
-        CicloLectivo ciclo = cicloDao.getById(nuevaCuota.getCicloLectivo());
-        if (ciclo == null) {
-            throw new IllegalArgumentException("No existe el ciclo lectivo con ID: " + nuevaCuota.getCicloLectivo().getId());
-        }
-
-        nuevaCuota.setAlumno(alumno);
-        nuevaCuota.setCicloLectivo(ciclo);
+        nuevaCuota.setInscripcion(inscripcion); //completa todos los atirbutos.
 
         return super.add(nuevaCuota);
     }
