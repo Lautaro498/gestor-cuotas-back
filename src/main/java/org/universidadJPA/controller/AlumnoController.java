@@ -12,7 +12,7 @@ public final class AlumnoController extends ControllerGenerico<Alumno, DataAlumn
     }
 
 
-    public List<Alumno> getByApellido(Alumno a) {
+    public List<Alumno> getByApellido(Alumno a) throws Exception{
         return ((DataAlumno) dao).getByApellido(a);
     }
 }
