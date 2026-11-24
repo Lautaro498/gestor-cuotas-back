@@ -20,3 +20,4 @@ Para configurar esto en JPA, marcas tu nuevo id como la clave primaria y configu
 
 
 
+-------------
