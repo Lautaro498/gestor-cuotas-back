@@ -12,6 +12,7 @@ import org.universidadJPA.dto.PagosPorCuotaDTO;
 import org.universidadJPA.entities.*;
 
 import java.io.IOException;
+import java.util.ArrayList;
 import java.util.List;
 
 @WebServlet("/api/pagos/*")
@@ -39,9 +40,14 @@ public class PagoServlet extends ServletGenerico<Pago, ControllerGenerico<Pago, 
 
                 List<Pago> pagos = ((PagoController) controller).getPagosByCuota(cFiltro);
 
-                List<PagoItemDTO> pagosDto = pagos.stream()
-                        .map(PagoItemDTO::new)
-                        .toList();
+//                List<PagoItemDTO> pagosDto = pagos.stream()
+//                        .map(PagoItemDTO::new)
+//                        .toList();
+                List<PagoItemDTO> pagosDto = new ArrayList<>();
+                for (Pago pago : pagos) {
+                    PagoItemDTO dto = new PagoItemDTO(pago);
+                    pagosDto.add(dto);
+                }
 
                 PagosPorCuotaDTO respuesta = new PagosPorCuotaDTO(cuotaId, pagosDto);
                 resp.getWriter().print(gson.toJson(respuesta));
