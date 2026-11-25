@@ -35,6 +35,7 @@
       </element>
       <element id="javaee-facet-resources" facet="UniversidadJPA/web/Web" />
       <element id="javaee-facet-resources" facet="UniversidadJPA/web/Web2" />
+      <element id="javaee-facet-resources" facet="UniversidadJPA/web/Web3" />
     </root>
   </artifact>
 </component>
