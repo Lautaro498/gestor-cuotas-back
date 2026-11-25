@@ -1,0 +1,1524 @@
+openapi: 3.0.3
+info:
+  title: API UniversidadJPA
+  version: 1.0.0
+  description: >
+    Documentacion REST de la API del sistema de gestion academica y arancelaria (Jakarta Servlets + JPA/Hibernate + Gson).
+    Todos los endpoints reciben y devuelven JSON serializado exclusivamente sobre los atributos anotados con @Expose.
+    Nota sobre DELETE: Dado que ServletGenerico deserializa el cuerpo de la peticion para obtener el ID, las operaciones DELETE requieren enviar el objeto identificador en el body (por ejemplo, {"id": 1} o {"dni": 42150321}).
+servers:
+  - url: http://localhost:8080/universidad
+    description: Servidor local Tomcat (Contexto /universidad)
+
+tags:
+  - name: Alumnos
+    description: Gestion de alumnos (clave primaria manual por DNI)
+  - name: AniosLectivos
+    description: Configuracion de anios lectivos y rangos de cursado
+  - name: Cursos
+    description: Gestion de cursos por nivel y division
+  - name: CiclosLectivos
+    description: Instancias anuales de cursos con salon, preceptor y conteo de alumnos
+  - name: Inscripciones
+    description: Matriculacion de alumnos en ciclos lectivos
+  - name: Becas
+    description: Catalogo de tipos de becas y porcentajes de descuento
+  - name: BecaAlumno
+    description: Asignacion temporal de becas a alumnos
+  - name: Cuotas
+    description: Gestion individual y generacion masiva de cuotas con calculo automatico de becas
+  - name: Pagos
+    description: Registro y consulta de pagos imputados a cuotas
+
+paths:
+  /api/alumnos:
+    get:
+      tags:
+        - Alumnos
+      summary: Lista todos los alumnos o filtra por apellido
+      parameters:
+        - name: apellido
+          in: query
+          required: false
+          description: Filtro parcial por apellido (LIKE %apellido%). Si se omite, devuelve todos los alumnos.
+          schema:
+            type: string
+            example: Fernandez
+      responses:
+        '200':
+          description: Listado de alumnos
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Alumno'
+        '500':
+          description: Error interno del servidor
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+    post:
+      tags:
+        - Alumnos
+      summary: Registra un nuevo alumno
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Alumno'
+      responses:
+        '201':
+          description: Alumno creado correctamente
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Alumno'
+        '400':
+          description: Error de validacion o DNI duplicado
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+    put:
+      tags:
+        - Alumnos
+      summary: Actualiza un alumno existente
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Alumno'
+      responses:
+        '200':
+          description: Alumno actualizado
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Alumno'
+        '400':
+          description: Error al actualizar o registro inexistente
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+    delete:
+      tags:
+        - Alumnos
+      summary: Elimina un alumno por DNI (enviado en el body)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AlumnoRef'
+      responses:
+        '200':
+          description: Alumno eliminado
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MensajeResponse'
+        '400':
+          description: Error al eliminar
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+  /api/alumnos/{dni}:
+    get:
+      tags:
+        - Alumnos
+      summary: Obtiene un alumno por DNI
+      parameters:
+        - name: dni
+          in: path
+          required: true
+          schema:
+            type: integer
+            example: 42150321
+      responses:
+        '200':
+          description: Alumno encontrado
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Alumno'
+        '404':
+          description: Registro no encontrado
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+  /api/anioslectivos:
+    get:
+      tags:
+        - AniosLectivos
+      summary: Lista todos los anios lectivos
+      responses:
+        '200':
+          description: Listado de anios lectivos
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/AnioLectivoResponse'
+    post:
+      tags:
+        - AniosLectivos
+      summary: Crea un nuevo anio lectivo
+      description: Valida que fechaInicio y fechaFin no sean nulas y define el rango de meses validos para generar cuotas.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AnioLectivoRequest'
+      responses:
+        '201':
+          description: Anio lectivo creado
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AnioLectivoResponse'
+        '400':
+          description: Error de validacion o anio duplicado
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+    put:
+      tags:
+        - AniosLectivos
+      summary: Actualiza las fechas de un anio lectivo
+      description: El campo anio es inmutable en base de datos (updatable = false).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AnioLectivoResponse'
+      responses:
+        '200':
+          description: Anio lectivo actualizado
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AnioLectivoResponse'
+        '400':
+          description: Error al actualizar
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+    delete:
+      tags:
+        - AniosLectivos
+      summary: Elimina un anio lectivo (ID en el body)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/IdRef'
+      responses:
+        '200':
+          description: Registro eliminado
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MensajeResponse'
+        '400':
+          description: Error al eliminar
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+  /api/anioslectivos/{id}:
+    get:
+      tags:
+        - AniosLectivos
+      summary: Obtiene un anio lectivo por ID
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+            example: 1
+      responses:
+        '200':
+          description: Anio lectivo encontrado
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AnioLectivoResponse'
+        '404':
+          description: Registro no encontrado
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+  /api/cursos:
+    get:
+      tags:
+        - Cursos
+      summary: Lista todos los cursos
+      responses:
+        '200':
+          description: Listado de cursos
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/CursoResponse'
+    post:
+      tags:
+        - Cursos
+      summary: Crea un nuevo curso
+      description: La combinacion (nivel, division) tiene restriccion de unicidad en PostgreSQL.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CursoRequest'
+      responses:
+        '201':
+          description: Curso creado
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CursoResponse'
+        '400':
+          description: Error de validacion o par nivel/division duplicado
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+    put:
+      tags:
+        - Cursos
+      summary: Actualiza un curso existente
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CursoResponse'
+      responses:
+        '200':
+          description: Curso actualizado
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CursoResponse'
+        '400':
+          description: Error al actualizar
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+    delete:
+      tags:
+        - Cursos
+      summary: Elimina un curso (ID en el body)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/IdRef'
+      responses:
+        '200':
+          description: Registro eliminado
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MensajeResponse'
+        '400':
+          description: Error al eliminar
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+  /api/cursos/{id}:
+    get:
+      tags:
+        - Cursos
+      summary: Obtiene un curso por ID
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+            example: 1
+      responses:
+        '200':
+          description: Curso encontrado
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CursoResponse'
+        '404':
+          description: Registro no encontrado
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+  /api/ciclos:
+    get:
+      tags:
+        - CiclosLectivos
+      summary: Lista todos los ciclos lectivos
+      description: Incluye el campo calculado cantidadAlumnos mediante @Formula de Hibernate.
+      responses:
+        '200':
+          description: Listado de ciclos lectivos
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/CicloLectivoResponse'
+    post:
+      tags:
+        - CiclosLectivos
+      summary: Crea un nuevo ciclo lectivo
+      description: Valida la existencia de AnioLectivo y Curso. La combinacion (anioLectivo_id, curso_id) es unica.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CicloLectivoRequest'
+      responses:
+        '201':
+          description: Ciclo lectivo creado
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CicloLectivoResponse'
+        '400':
+          description: Curso o AnioLectivo inexistente, o ciclo duplicado
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+    put:
+      tags:
+        - CiclosLectivos
+      summary: Actualiza un ciclo lectivo existente
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CicloLectivoResponse'
+      responses:
+        '200':
+          description: Ciclo lectivo actualizado
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CicloLectivoResponse'
+        '400':
+          description: Error al actualizar
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+    delete:
+      tags:
+        - CiclosLectivos
+      summary: Elimina un ciclo lectivo (ID en el body)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/IdRef'
+      responses:
+        '200':
+          description: Registro eliminado
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MensajeResponse'
+        '400':
+          description: Error al eliminar
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+  /api/ciclos/{id}:
+    get:
+      tags:
+        - CiclosLectivos
+      summary: Obtiene un ciclo lectivo por ID
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+            example: 1
+      responses:
+        '200':
+          description: Ciclo lectivo encontrado
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CicloLectivoResponse'
+        '404':
+          description: Registro no encontrado
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+  /api/inscripciones:
+    get:
+      tags:
+        - Inscripciones
+      summary: Lista todas las inscripciones
+      responses:
+        '200':
+          description: Listado de inscripciones
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/InscripcionResponse'
+    post:
+      tags:
+        - Inscripciones
+      summary: Inscribe un alumno en un ciclo lectivo
+      description: >
+        Valida la existencia del Alumno y del CicloLectivo. Asigna automaticamente activo=true y fechaInscripcion=hoy.
+        Un alumno no puede inscribirse dos veces al mismo ciclo lectivo.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/InscripcionRequest'
+      responses:
+        '201':
+          description: Inscripcion registrada
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/InscripcionResponse'
+        '400':
+          description: Alumno o CicloLectivo inexistente, o matricula duplicada
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+    put:
+      tags:
+        - Inscripciones
+      summary: Actualiza una inscripcion (por ejemplo para dar de baja con activo=false)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/InscripcionResponse'
+      responses:
+        '200':
+          description: Inscripcion actualizada
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/InscripcionResponse'
+        '400':
+          description: Error al actualizar
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+    delete:
+      tags:
+        - Inscripciones
+      summary: Elimina una inscripcion (ID en el body)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/IdRef'
+      responses:
+        '200':
+          description: Registro eliminado
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MensajeResponse'
+        '400':
+          description: Error al eliminar
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+  /api/inscripciones/{id}:
+    get:
+      tags:
+        - Inscripciones
+      summary: Obtiene una inscripcion por ID
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+            example: 1
+      responses:
+        '200':
+          description: Inscripcion encontrada
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/InscripcionResponse'
+        '404':
+          description: Registro no encontrado
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+  /api/becas:
+    get:
+      tags:
+        - Becas
+      summary: Lista todos los tipos de beca
+      responses:
+        '200':
+          description: Listado de becas
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/BecaResponse'
+    post:
+      tags:
+        - Becas
+      summary: Crea un nuevo tipo de beca
+      description: El porcentaje de descuento (BigDecimal) debe ser mayor a 0 y menor o igual a 100.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/BecaRequest'
+      responses:
+        '201':
+          description: Beca creada
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BecaResponse'
+        '400':
+          description: Descuento fuera de rango (0, 100] o datos invalidos
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+    put:
+      tags:
+        - Becas
+      summary: Actualiza un tipo de beca
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/BecaResponse'
+      responses:
+        '200':
+          description: Beca actualizada
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BecaResponse'
+        '400':
+          description: Error al actualizar
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+    delete:
+      tags:
+        - Becas
+      summary: Elimina un tipo de beca (ID en el body)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/IdRef'
+      responses:
+        '200':
+          description: Registro eliminado
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MensajeResponse'
+        '400':
+          description: Error al eliminar
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+  /api/becas/{id}:
+    get:
+      tags:
+        - Becas
+      summary: Obtiene una beca por ID
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+            example: 1
+      responses:
+        '200':
+          description: Beca encontrada
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BecaResponse'
+        '404':
+          description: Registro no encontrado
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+  /api/becaalumno:
+    get:
+      tags:
+        - BecaAlumno
+      summary: Lista todas las asignaciones de becas a alumnos
+      responses:
+        '200':
+          description: Listado de becas asignadas
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/BecaAlumnoResponse'
+    post:
+      tags:
+        - BecaAlumno
+      summary: Asigna una beca a un alumno
+      description: >
+        Si fechaDesde es nula o anterior a hoy, se ajusta a la fecha actual.
+        Valida que fechaHasta no sea anterior a fechaDesde, que existan Alumno y Beca, y que el alumno no tenga otra beca activa en fechaDesde.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/BecaAlumnoRequest'
+      responses:
+        '201':
+          description: Beca asignada correctamente
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BecaAlumnoResponse'
+        '400':
+          description: Error de validacion, alumno/beca inexistente o superposicion de becas activas
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+    put:
+      tags:
+        - BecaAlumno
+      summary: Actualiza una asignacion de beca (por ejemplo para establecer fechaHasta)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/BecaAlumnoResponse'
+      responses:
+        '200':
+          description: Asignacion actualizada
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BecaAlumnoResponse'
+        '400':
+          description: Error al actualizar
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+    delete:
+      tags:
+        - BecaAlumno
+      summary: Elimina una asignacion de beca (ID en el body)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/IdRef'
+      responses:
+        '200':
+          description: Registro eliminado
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MensajeResponse'
+        '400':
+          description: Error al eliminar
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+  /api/becaalumno/{id}:
+    get:
+      tags:
+        - BecaAlumno
+      summary: Obtiene una asignacion de beca por ID
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+            example: 1
+      responses:
+        '200':
+          description: Asignacion encontrada
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BecaAlumnoResponse'
+        '404':
+          description: Registro no encontrado
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+  /api/cuotas:
+    get:
+      tags:
+        - Cuotas
+      summary: Lista todas las cuotas registradas
+      responses:
+        '200':
+          description: Listado completo de cuotas
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/CuotaResponse'
+    post:
+      tags:
+        - Cuotas
+      summary: Crea una cuota individual para una inscripcion
+      description: >
+        Hidrata la Inscripcion, valida mes (1..12), importeBase > 0 y vencimiento >= hoy.
+        Ignora cualquier porcentajeDescuento enviado por el cliente, busca la beca vigente del alumno a la fecha de vencimiento,
+        congela porcentajeDescuento e importe final, y establece pagoCompleto=false.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CuotaRequest'
+      responses:
+        '201':
+          description: Cuota generada y calculada correctamente
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CuotaResponse'
+        '400':
+          description: Error de validacion o cuota duplicada para la misma inscripcion y mes
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+    put:
+      tags:
+        - Cuotas
+      summary: Actualiza una cuota existente
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CuotaResponse'
+      responses:
+        '200':
+          description: Cuota actualizada
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CuotaResponse'
+        '400':
+          description: Error al actualizar
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+    delete:
+      tags:
+        - Cuotas
+      summary: Elimina una cuota (ID en el body)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/IdRef'
+      responses:
+        '200':
+          description: Registro eliminado
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MensajeResponse'
+        '400':
+          description: Error al eliminar
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+  /api/cuotas/{id}:
+    get:
+      tags:
+        - Cuotas
+      summary: Obtiene una cuota por ID
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+            example: 1
+      responses:
+        '200':
+          description: Cuota encontrada
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CuotaResponse'
+        '404':
+          description: Registro no encontrado
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+  /api/cuotas/generar:
+    post:
+      tags:
+        - Cuotas
+      summary: Genera cuotas masivas para un ciclo lectivo y rango de meses
+      description: >
+        Genera cuotas desde mesDesde hasta mesHasta para todas las inscripciones activas del cicloLectivoId indicado.
+        Fija el vencimiento el dia 25 de cada mes del anio lectivo, genera codigoPago ({dni}-{mes}-{anio}),
+        aplica automaticamente la beca vigente de cada alumno a la fecha de vencimiento y persiste todo el lote de forma atomica
+        (si alguna cuota ya existe en PostgreSQL, realiza rollback completo). Devuelve un resumen en formato CuotaDTO.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/GenerarCuotasDTO'
+      responses:
+        '201':
+          description: Lote de cuotas generado exitosamente
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/CuotaDTO'
+        '400':
+          description: Error de validacion (ciclo inexistente, meses fuera del anio lectivo, sin inscripciones activas o cuotas duplicadas)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+  /api/pagos:
+    get:
+      tags:
+        - Pagos
+      summary: Lista todos los pagos o consulta los pagos de una cuota especifica
+      parameters:
+        - name: cuotaId
+          in: query
+          required: false
+          description: Si se especifica, devuelve PagosPorCuotaDTO con los pagos ordenados por fecha ascendente.
+          schema:
+            type: integer
+            example: 1
+      responses:
+        '200':
+          description: Listado general de pagos (sin cuotaId) o resumen PagosPorCuotaDTO (con cuotaId)
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - type: array
+                    items:
+                      $ref: '#/components/schemas/PagoResponse'
+                  - $ref: '#/components/schemas/PagosPorCuotaDTO'
+        '400':
+          description: Parametro cuotaId no numerico
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+    post:
+      tags:
+        - Pagos
+      summary: Registra un nuevo pago sobre una cuota
+      description: >
+        Valida que la cuota exista, no este completamente pagada y que el importe (> 0) no supere el saldo pendiente.
+        Si no se envia fecha, asigna la fecha actual (no puede ser futura). Si el acumulado cubre el importe de la cuota, marca pagoCompleto=true.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PagoRequest'
+      responses:
+        '201':
+          description: Pago registrado correctamente
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PagoResponse'
+        '400':
+          description: Cuota inexistente, cuota ya saldada, importe excede saldo pendiente o fecha futura
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+    put:
+      tags:
+        - Pagos
+      summary: Operacion no permitida (los pagos son inmutables)
+      responses:
+        '400':
+          description: DataPago bloquea la modificacion de pagos registrados
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+    delete:
+      tags:
+        - Pagos
+      summary: Operacion no permitida (los pagos son inmutables)
+      responses:
+        '400':
+          description: DataPago bloquea la eliminacion de pagos registrados
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+  /api/pagos/{id}:
+    get:
+      tags:
+        - Pagos
+      summary: Obtiene un pago por ID
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+            example: 1
+      responses:
+        '200':
+          description: Pago encontrado
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PagoResponse'
+        '404':
+          description: Registro no encontrado
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+components:
+  schemas:
+    IdRef:
+      type: object
+      required:
+        - id
+      properties:
+        id:
+          type: integer
+          example: 1
+
+    AlumnoRef:
+      type: object
+      required:
+        - dni
+      properties:
+        dni:
+          type: integer
+          example: 42150321
+
+    ErrorResponse:
+      type: object
+      properties:
+        error:
+          type: string
+          example: El ciclo lectivo es inexistente
+
+    MensajeResponse:
+      type: object
+      properties:
+        mensaje:
+          type: string
+          example: Registro eliminado exitosamente
+
+    Alumno:
+      type: object
+      required:
+        - dni
+        - nombre
+        - apellido
+      properties:
+        dni:
+          type: integer
+          example: 42150321
+        nombre:
+          type: string
+          example: Lucia
+        apellido:
+          type: string
+          example: Fernandez
+        fechaNacimiento:
+          type: string
+          format: date
+          example: 2005-04-12
+        direccion:
+          type: string
+          example: Av. Pellegrini 1420
+        telefono:
+          type: string
+          example: '3415112233'
+        email:
+          type: string
+          format: email
+          example: lucia.fernandez@mail.com
+
+    AnioLectivoRequest:
+      type: object
+      required:
+        - anio
+        - fechaInicio
+        - fechaFin
+      properties:
+        anio:
+          type: integer
+          example: 2026
+        fechaInicio:
+          type: string
+          format: date
+          example: 2026-03-01
+        fechaFin:
+          type: string
+          format: date
+          example: 2026-12-15
+
+    AnioLectivoResponse:
+      allOf:
+        - $ref: '#/components/schemas/IdRef'
+        - $ref: '#/components/schemas/AnioLectivoRequest'
+
+    CursoRequest:
+      type: object
+      required:
+        - nivel
+        - division
+      properties:
+        nivel:
+          type: integer
+          example: 1
+        division:
+          type: integer
+          example: 1
+
+    CursoResponse:
+      allOf:
+        - $ref: '#/components/schemas/IdRef'
+        - $ref: '#/components/schemas/CursoRequest'
+
+    CicloLectivoRequest:
+      type: object
+      required:
+        - anioLectivo
+        - curso
+      properties:
+        anioLectivo:
+          $ref: '#/components/schemas/IdRef'
+        curso:
+          $ref: '#/components/schemas/IdRef'
+        salon:
+          type: integer
+          example: 204
+        preceptor:
+          type: string
+          example: Carlos Mendoza
+
+    CicloLectivoResponse:
+      type: object
+      properties:
+        id:
+          type: integer
+          example: 1
+        anioLectivo:
+          $ref: '#/components/schemas/AnioLectivoResponse'
+        curso:
+          $ref: '#/components/schemas/CursoResponse'
+        salon:
+          type: integer
+          example: 204
+        cantidadAlumnos:
+          type: integer
+          description: Calculado en base de datos mediante @Formula sobre inscripciones activas
+          example: 28
+        preceptor:
+          type: string
+          example: Carlos Mendoza
+
+    InscripcionRequest:
+      type: object
+      required:
+        - alumno
+        - cicloLectivo
+      properties:
+        alumno:
+          $ref: '#/components/schemas/AlumnoRef'
+        cicloLectivo:
+          $ref: '#/components/schemas/IdRef'
+
+    InscripcionResponse:
+      type: object
+      properties:
+        id:
+          type: integer
+          example: 1
+        alumno:
+          $ref: '#/components/schemas/Alumno'
+        cicloLectivo:
+          $ref: '#/components/schemas/CicloLectivoResponse'
+        fechaInscripcion:
+          type: string
+          format: date
+          example: 2026-02-20
+        activo:
+          type: boolean
+          example: true
+
+    BecaRequest:
+      type: object
+      required:
+        - tipo
+        - descuento
+      properties:
+        tipo:
+          type: string
+          example: Merito Academico
+        descuento:
+          type: number
+          format: double
+          minimum: 0.01
+          maximum: 100
+          description: Porcentaje de descuento en escala 0 a 100 (BigDecimal)
+          example: 25.00
+        descripcion:
+          type: string
+          example: Beca por promedio general superior a 8.50
+
+    BecaResponse:
+      allOf:
+        - $ref: '#/components/schemas/IdRef'
+        - $ref: '#/components/schemas/BecaRequest'
+
+    BecaAlumnoRequest:
+      type: object
+      required:
+        - alumno
+        - beca
+      properties:
+        alumno:
+          $ref: '#/components/schemas/AlumnoRef'
+        beca:
+          $ref: '#/components/schemas/IdRef'
+        detalle:
+          type: string
+          example: Resolucion Consejo Directivo 14/2026
+        motivoAutorizado:
+          type: string
+          example: Promedio destacado
+        nombreAutorizador:
+          type: string
+          example: Dra. Elena Gomez
+        fechaDesde:
+          type: string
+          format: date
+          description: Si se omite o es anterior a hoy, el servidor asigna la fecha actual.
+          example: 2026-03-01
+        fechaHasta:
+          type: string
+          format: date
+          nullable: true
+          description: Opcional. Si es nulo, la beca no tiene fecha de vencimiento definida.
+          example: 2026-12-31
+
+    BecaAlumnoResponse:
+      type: object
+      properties:
+        id:
+          type: integer
+          example: 1
+        alumno:
+          $ref: '#/components/schemas/Alumno'
+        beca:
+          $ref: '#/components/schemas/BecaResponse'
+        detalle:
+          type: string
+          example: Resolucion Consejo Directivo 14/2026
+        motivoAutorizado:
+          type: string
+          example: Promedio destacado
+        nombreAutorizador:
+          type: string
+          example: Dra. Elena Gomez
+        fechaDesde:
+          type: string
+          format: date
+          example: 2026-03-01
+        fechaHasta:
+          type: string
+          format: date
+          nullable: true
+          example: 2026-12-31
+
+    CuotaRequest:
+      type: object
+      required:
+        - inscripcion
+        - mes
+        - importeBase
+        - vencimiento
+      properties:
+        inscripcion:
+          $ref: '#/components/schemas/IdRef'
+        mes:
+          type: integer
+          minimum: 1
+          maximum: 12
+          example: 4
+        importeBase:
+          type: number
+          format: double
+          example: 65000.00
+        vencimiento:
+          type: string
+          format: date
+          example: 2026-12-25
+        codigoPago:
+          type: string
+          example: 42150321-4-2026
+
+    CuotaResponse:
+      type: object
+      properties:
+        id:
+          type: integer
+          example: 1
+        inscripcion:
+          $ref: '#/components/schemas/InscripcionResponse'
+        becaAlumno:
+          $ref: '#/components/schemas/BecaAlumnoResponse'
+          nullable: true
+        mes:
+          type: integer
+          example: 4
+        importeBase:
+          type: number
+          format: double
+          example: 65000.00
+        porcentajeDescuento:
+          type: number
+          format: double
+          example: 25.00
+        importe:
+          type: number
+          format: double
+          example: 48750.00
+        vencimiento:
+          type: string
+          format: date
+          example: 2026-12-25
+        codigoPago:
+          type: string
+          example: 42150321-4-2026
+        pagoCompleto:
+          type: boolean
+          example: false
+
+    GenerarCuotasDTO:
+      type: object
+      required:
+        - cicloLectivoId
+        - mesDesde
+        - mesHasta
+        - importeBase
+      properties:
+        cicloLectivoId:
+          type: integer
+          example: 1
+        mesDesde:
+          type: integer
+          minimum: 1
+          maximum: 12
+          example: 3
+        mesHasta:
+          type: integer
+          minimum: 1
+          maximum: 12
+          example: 12
+        importeBase:
+          type: number
+          format: double
+          example: 65000.00
+
+    CuotaDTO:
+      type: object
+      properties:
+        id:
+          type: integer
+          example: 10
+        mes:
+          type: integer
+          example: 3
+        importeFinal:
+          type: number
+          format: double
+          example: 48750.00
+        porcentajeDescuento:
+          type: number
+          format: double
+          example: 25.00
+        vencimiento:
+          type: string
+          format: date
+          example: 2026-03-25
+        nombreAlumno:
+          type: string
+          example: Lucia Fernandez
+
+    PagoRequest:
+      type: object
+      required:
+        - cuota
+        - formaPago
+        - importe
+      properties:
+        cuota:
+          $ref: '#/components/schemas/IdRef'
+        fecha:
+          type: string
+          format: date
+          description: Opcional. Si se omite, el servidor asigna la fecha actual. No puede ser futura.
+          example: 2026-11-25
+        formaPago:
+          type: string
+          example: TRANSFERENCIA
+        importe:
+          type: number
+          format: double
+          example: 48750.00
+
+    PagoResponse:
+      type: object
+      properties:
+        id:
+          type: integer
+          example: 1
+        cuota:
+          $ref: '#/components/schemas/CuotaResponse'
+        fecha:
+          type: string
+          format: date
+          example: 2026-11-25
+        formaPago:
+          type: string
+          example: TRANSFERENCIA
+        importe:
+          type: number
+          format: double
+          example: 48750.00
+
+    PagoItemDTO:
+      type: object
+      properties:
+        id:
+          type: integer
+          example: 1
+        fecha:
+          type: string
+          format: date
+          example: 2026-11-25
+        formaPago:
+          type: string
+          example: TRANSFERENCIA
+        importe:
+          type: number
+          format: double
+          example: 25000.00
+
+    PagosPorCuotaDTO:
+      type: object
+      properties:
+        cuotaId:
+          type: integer
+          example: 1
+        pagos:
+          type: array
+          items:
+            $ref: '#/components/schemas/PagoItemDTO'

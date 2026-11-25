@@ -7,6 +7,7 @@ import org.universidadJPA.entities.*;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.LocalDate;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
 
@@ -14,14 +15,14 @@ public class CuotaController extends ControllerGenerico<Cuota, DataCuota>{
 
     DataAlumno alumnoDao;
     DataGenerico<CicloLectivo> cicloDao;
-    DataGenerico<Inscripcion> inscripcionDao;
     DataBecaAlumno becaAlumnoDao;
+    DataInscripcion inscripcionDao;
     public CuotaController() {
         super(new DataCuota());
         alumnoDao = new DataAlumno();
         cicloDao = new DataGenerico<>(CicloLectivo.class);
-        inscripcionDao = new DataGenerico<>(Inscripcion.class);
         becaAlumnoDao = new DataBecaAlumno();
+        inscripcionDao = new DataInscripcion();
     }
 
 
@@ -92,20 +93,112 @@ public class CuotaController extends ControllerGenerico<Cuota, DataCuota>{
         return dao.update(cuota);
     }
 
-    public void generarCuotas(CicloLectivo cl){
+
+
+
+    public List<Cuota> generarCuotas(CicloLectivo cl, Integer mesDesde, Integer mesHasta, BigDecimal importeBase){
         //Generar las cuotas para todos los alumnos de un ciclo lectivo dado desde el mes A hasta el mes B
         //Dado un importe utilizar el importe para todas esas cuotas.
+        List<Cuota> cuotasGenerar = new ArrayList<>();
 
-        //Verificar: 1. El cilo lectivo NO tiene alumnos. -> NADA
+        if( importeBase == null || importeBase.compareTo(BigDecimal.ZERO) <=0 ) {
+            throw  new IllegalArgumentException("Debe ingresar un importe valido");
+        }
+
+        if(mesDesde == null || mesHasta==null) {
+            throw  new IllegalArgumentException("Debe indicar mesDesde y mesHasta");
+        }
+
+        if(cl == null || cl.getId() == null ) {
+            throw new IllegalArgumentException("El ciclo lectivo debe contener un ID");
+        }
+
+        CicloLectivo cicloLectivo = cicloDao.getById(cl);
+
+        if(cicloLectivo == null) {
+            throw new IllegalArgumentException("El ciclo lectivo es inexistente");
+        }
+
+
+        validarIntervaloMeses(mesDesde, mesHasta, cicloLectivo.getAnioLectivo());
+
+        List<Inscripcion> inscripciones = inscripcionDao.getByCicloLectivo(cicloLectivo);
+
+        if(inscripciones.isEmpty()) {
+            throw new IllegalArgumentException("El ciclo lectivo no tiene inscripciones registradas");
+        }
+
+        for (int i=0; i<inscripciones.size(); i++) {
+            //Para cada inscripcion genero las cuotas del intervalo dado
+            for (int m = mesDesde; m<=mesHasta; m++) {
+                Inscripcion insc = inscripciones.get(i);
+                Cuota c = new Cuota();
+                c.setInscripcion(insc);
+                c.setImporteBase(importeBase);
+                c.setMes(m);
+                c.setPagoCompleto(false);
+                //Se vencen el 25 del mes que le toca.
+                LocalDate vto = LocalDate.of(cicloLectivo.getAnioLectivo().getAnio(), m,25);
+                c.setVencimiento( vto);
+                c.setCodigoPago(insc.getAlumno().getDni().toString() + '-' + m + '-' + vto.getYear());
+
+                BecaAlumno becaAlumno = becaAlumnoDao.findByAlumnoAndFecha(insc.getAlumno(), vto);
+                //Ya maneja el caso de Null:
+                c.aplicarBeca(becaAlumno);
+
+
+                cuotasGenerar.add(c);
+            }
+        }
+
+        return ((DataCuota) dao).generarCuotasDesdeListado(cuotasGenerar);
+
+
+
+
+
+        //Verificar:
+        // 1. El cilo lectivo NO tiene alumnos. -> NADA
         //2. Ya se ha generado la cuota de ese mes (CA: Lo delego al motor BBDD?) -> Si el intervalo tiene
-        // cuotas no generadas pueden generarse y devolver, sin recrearlas.
+        // cuotas no generadas pueden generarse y devolver, sin recrearlas. Si algúna cuota
+        // para algún alumno ya está generada se hace rollback y se informa error.
         //3. Si el alumno tiene BECA? -> Aplica los descuentos y la cuota debe registrar las becas aplicadas.
         //4. Si el intervalo excede al ciclo lectivo -> Se informa error
-
+        //5. Si en la petición viene el importe se genera con ese valor. Caso contrario dejar para el
+        // TODO: Implementar valores por defecto para cada CicloLectivo en una tabla aparte. O agregarlo como atributo.
+        //
 
     }
 
+    private void validarIntervaloMeses(Integer mesDesde, Integer mesHasta, AnioLectivo anioLectivo) {
+        if (mesDesde == null || mesHasta == null) {
+            throw new IllegalArgumentException("Debe ingresar tanto el mes de inicio como el mes de fin.");
+        }
 
+        if (mesDesde < 1 || mesDesde > 12 || mesHasta < 1 || mesHasta > 12) {
+            throw new IllegalArgumentException("Los meses deben estar comprendidos entre 1 y 12.");
+        }
+
+        // Se permite mesDesde == mesHasta para generar un único mes
+        if (mesDesde > mesHasta) {
+            throw new IllegalArgumentException(
+                    "El mes desde (" + mesDesde + ") no puede ser posterior al mes hasta (" + mesHasta + ")."
+            );
+        }
+
+        if (anioLectivo != null && anioLectivo.getFechaInicio() != null && anioLectivo.getFechaFin() != null) {
+            int mesInicioLectivo = anioLectivo.getFechaInicio().getMonthValue();
+            int mesFinLectivo = anioLectivo.getFechaFin().getMonthValue();
+
+            if (mesDesde < mesInicioLectivo || mesHasta > mesFinLectivo) {
+                throw new IllegalArgumentException(
+                        "El intervalo (" + mesDesde + " a " + mesHasta + ") excede el rango del año lectivo "
+                                + anioLectivo.getAnio() + " (" + mesInicioLectivo + " a " + mesFinLectivo + ")."
+                );
+            }
+        }
+
+    }
 
 
 }

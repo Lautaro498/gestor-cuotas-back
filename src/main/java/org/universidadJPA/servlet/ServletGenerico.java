@@ -7,8 +7,11 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import org.universidadJPA.controller.ControllerGenerico;
 import org.universidadJPA.entities.EntityInterface;
+import org.universidadJPA.util.LocalDateAdapterUtil;
 
 import java.io.IOException;
+import java.time.LocalDate;
+
 // T = Entidad (Ej. Alumno) | C = Controller Específico
 public abstract class ServletGenerico<T extends EntityInterface, C extends ControllerGenerico<T, ?>> extends HttpServlet {
 
@@ -23,6 +26,7 @@ public abstract class ServletGenerico<T extends EntityInterface, C extends Contr
         this.claseEntidad = claseEntidad;
         this.gson = new GsonBuilder()
                 .excludeFieldsWithoutExposeAnnotation()
+                .registerTypeAdapter(LocalDate.class, new LocalDateAdapterUtil())
                 .create(); // Puedes configurar el parser de fechas de Gson aquí si usas LocalDate
     }
 

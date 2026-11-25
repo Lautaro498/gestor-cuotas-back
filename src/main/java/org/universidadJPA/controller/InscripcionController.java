@@ -2,17 +2,18 @@ package org.universidadJPA.controller;
 
 import org.universidadJPA.data.DataAlumno;
 import org.universidadJPA.data.DataGenerico;
+import org.universidadJPA.data.DataInscripcion;
 import org.universidadJPA.entities.Alumno;
 import org.universidadJPA.entities.CicloLectivo;
 import org.universidadJPA.entities.Inscripcion;
 
 import java.time.LocalDate;
 
-public class InscripcionController extends ControllerGenerico<Inscripcion, DataGenerico<Inscripcion>>{
+public class InscripcionController extends ControllerGenerico<Inscripcion, DataInscripcion>{
     DataGenerico<CicloLectivo> cicloLectivoDao;
     DataAlumno alumnoDao;
     public InscripcionController() {
-        super(new DataGenerico<>(Inscripcion.class));
+        super(new DataInscripcion());
         cicloLectivoDao = new DataGenerico<>(CicloLectivo.class);
         alumnoDao = new DataAlumno();
     }

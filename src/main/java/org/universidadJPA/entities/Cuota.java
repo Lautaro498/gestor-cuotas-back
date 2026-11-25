@@ -91,6 +91,7 @@ public class Cuota implements EntityInterface {
 	// ==========================================
 
 	/**
+	 * @param becaAlumno - Debe contener en memoria los atributos de Beca populados.
 	 * Asocia la beca (o null si no corresponde) y congela el porcentaje e importe final.
 	 * Asume que Beca.descuento esta expresado en escala 0 a 100 (ej: 25.0 = 25%).
 	 */
@@ -98,7 +99,7 @@ public class Cuota implements EntityInterface {
 		this.becaAlumno = becaAlumno;
 
 		if (becaAlumno != null && becaAlumno.getBeca() != null && becaAlumno.getBeca().getDescuento() != null) {
-			this.porcentajeDescuento = BigDecimal.valueOf(becaAlumno.getBeca().getDescuento())
+			this.porcentajeDescuento = becaAlumno.getBeca().getDescuento()
 					.setScale(2, RoundingMode.HALF_UP);
 		} else {
 			this.porcentajeDescuento = BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP);

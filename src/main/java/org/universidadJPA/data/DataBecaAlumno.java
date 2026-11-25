@@ -15,7 +15,7 @@ public class DataBecaAlumno extends DataGenerico<BecaAlumno> {
 
 
     /**
-    * Busca todas las becasAlumno activas en la fechaActual. Dado que por negocio un alumno puede
+    * Busca todas las becasAlumno activas en la fecha dada. Dado que por negocio un alumno puede
     * tener unicamente una sola beca en un momento determinado, devuelve una beca que es la activa.
      */
     public BecaAlumno findByAlumnoAndFecha(Alumno a, LocalDate fecha) {

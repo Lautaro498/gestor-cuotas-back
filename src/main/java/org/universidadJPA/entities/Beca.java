@@ -2,6 +2,8 @@ package org.universidadJPA.entities;
 
 import com.google.gson.annotations.Expose;
 import jakarta.persistence.*;
+
+import java.math.BigDecimal;
 import java.util.HashSet;
 import java.util.Objects;
 import java.util.Set;
@@ -20,8 +22,8 @@ public class Beca implements EntityInterface {
     private String tipo;
 
     @Expose
-    @Column(name = "descuento", nullable = false)
-    private Double descuento;
+    @Column(name = "descuento", precision = 5, scale = 2, nullable = false)
+    private BigDecimal descuento;
 
     @Expose
     @Column(name = "descripcion")
@@ -41,8 +43,8 @@ public class Beca implements EntityInterface {
     public void setId(Integer id) { this.id = id; }
     public String getTipo() { return tipo; }
     public void setTipo(String tipo) { this.tipo = tipo; }
-    public Double getDescuento() { return descuento; }
-    public void setDescuento(Double descuento) { this.descuento = descuento; }
+    public BigDecimal getDescuento() { return descuento; }
+    public void setDescuento(BigDecimal descuento) { this.descuento = descuento; }
     public String getDescripcion() { return descripcion; }
     public void setDescripcion(String descripcion) { this.descripcion = descripcion; }
     public Set<BecaAlumno> getAsignaciones() { return asignaciones; }
