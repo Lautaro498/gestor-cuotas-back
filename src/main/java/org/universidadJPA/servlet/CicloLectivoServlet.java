@@ -1,6 +1,7 @@
 package org.universidadJPA.servlet;
 
 import jakarta.servlet.annotation.WebServlet;
+import org.universidadJPA.controller.CicloLectivoController;
 import org.universidadJPA.controller.ControllerGenerico;
 import org.universidadJPA.data.DataGenerico;
 import org.universidadJPA.entities.CicloLectivo;
@@ -12,7 +13,7 @@ public class CicloLectivoServlet extends ServletGenerico<CicloLectivo, Controlle
     public CicloLectivoServlet() {
         // En lugar de pasar un controlador específico, instanciamos los genéricos en cascada
         super(
-                new ControllerGenerico<>(new DataGenerico<>(CicloLectivo.class)),
+                new CicloLectivoController(),
                 CicloLectivo.class
         );
     }
