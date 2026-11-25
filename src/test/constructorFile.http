@@ -127,6 +127,10 @@ Content-Type: application/json
 "activo": true
 }
 
+### VERIFICACION INSCRIPCIONES
+GET {{baseUrl}}/inscripciones
+
+
 ###6. VERIFICACIÓN FINAL: Obtener el Ciclo Lectivo con sus datos anidados
 GET {{baseUrl}}/ciclos/1
 Accept: application/json

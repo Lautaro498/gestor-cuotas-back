@@ -15,8 +15,7 @@ POST {{baseUrl}}/cuotas
 Content-Type: application/json
 
 {
-  "alumno": { "dni": 40123456 },
-  "cicloLectivo": { "id": 1 },
+  "inscripcion": {"id": 1 },
   "mes": 5,
   "importeBase": 50000.00,
   "porcentajeDescuento": 0.00,

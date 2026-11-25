@@ -2,6 +2,7 @@ package org.universidadJPA.servlet;
 
 import jakarta.servlet.annotation.WebServlet;
 import org.universidadJPA.controller.ControllerGenerico;
+import org.universidadJPA.controller.InscripcionController;
 import org.universidadJPA.data.DataGenerico;
 import org.universidadJPA.entities.Inscripcion;
 
@@ -11,7 +12,7 @@ public class InscripcionServlet extends ServletGenerico<Inscripcion, ControllerG
     public InscripcionServlet() {
         // Armamos la cascada de genéricos pasando la clase Inscripcion
         super(
-                new ControllerGenerico<>(new DataGenerico<>(Inscripcion.class)),
+                new InscripcionController(),
                 Inscripcion.class
         );
     }

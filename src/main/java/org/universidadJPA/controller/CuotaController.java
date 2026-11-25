@@ -6,6 +6,7 @@ import org.universidadJPA.entities.*;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
+import java.time.LocalDate;
 import java.util.List;
 import java.util.Set;
 
@@ -14,30 +15,64 @@ public class CuotaController extends ControllerGenerico<Cuota, DataCuota>{
     DataAlumno alumnoDao;
     DataGenerico<CicloLectivo> cicloDao;
     DataGenerico<Inscripcion> inscripcionDao;
+    DataBecaAlumno becaAlumnoDao;
     public CuotaController() {
         super(new DataCuota());
         alumnoDao = new DataAlumno();
         cicloDao = new DataGenerico<>(CicloLectivo.class);
         inscripcionDao = new DataGenerico<>(Inscripcion.class);
+        becaAlumnoDao = new DataBecaAlumno();
     }
 
-    @Override
-    public Cuota add(Cuota nuevaCuota) throws Exception {
-        if (nuevaCuota.getAlumno() == null || nuevaCuota.getAlumno().getId() == null) {
-            throw new IllegalArgumentException("Debe indicar el ID del alumno.");
-        }
-        if (nuevaCuota.getCicloLectivo() == null || nuevaCuota.getCicloLectivo().getId() == null) {
-            throw new IllegalArgumentException("Debe indicar el ID del ciclo lectivo.");
-        }
 
-        Inscripcion inscripcion = inscripcionDao.getById(nuevaCuota.getInscripcion());
+    /**
+     *
+     * Verifica que el ID Inscripción exista. Valida el mes enviado, el Importe Base, y la fecha de vencimiento
+     * mayor a la actual. Por defecto se asigna el pagoCompleto como false. En caso de que el Alumno contenga
+     * becas se la asigna a la cuota. Se calcula su importe final y se llama al metodo del Data.
+     *
+     *
+     * @param c Cuota
+     * @return Cuota registrada con su ID.
+     * @throws Exception
+     *
+
+     */
+    @Override
+    public Cuota add(Cuota c) throws Exception {
+         //DEBO HIDRATAR EL MODELO
+
+        //TODO Verificar que no se asigne desde afuera un valor de descuento
+
+        //Verifico la existencia de la Inscripción
+        Inscripcion inscripcion = inscripcionDao.getById(c.getInscripcion());
         if(inscripcion==null) {
             throw new IllegalArgumentException("La inscripción no existe");
         }
 
-        nuevaCuota.setInscripcion(inscripcion); //completa todos los atirbutos.
+        c.setInscripcion(inscripcion); //completa todos los atirbutos.
 
-        return super.add(nuevaCuota);
+        if(c.getMes() == null || !(c.getMes() <= 12  && c.getMes() >= 1)) {
+            throw new IllegalArgumentException("Debe ingresar un mes valido entre 1 y 12");
+        }
+
+        if(c.getImporteBase() == null ||  c.getImporteBase().compareTo( new BigDecimal(0)) <= 0 ){
+            throw new IllegalArgumentException("El importe de la cuota debe ser mayor a cero.");
+        }
+
+        if(c.getVencimiento() == null || c.getVencimiento().isBefore(LocalDate.now())) {
+            throw new IllegalArgumentException("La fecha de vencimiento debe ser posterior a la fecha actual");
+        }
+
+        c.setPagoCompleto(false);
+
+        //Se pioriza si el alumno tiene o no beca. No debería poder asignar un valor de descuento
+
+        BecaAlumno becaAlumno = becaAlumnoDao.findByAlumnoAndFecha(inscripcion.getAlumno(), c.getVencimiento() );
+        c.aplicarBeca(becaAlumno);
+
+
+        return super.add(c);
     }
 
 
