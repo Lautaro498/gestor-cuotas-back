@@ -13,7 +13,7 @@ public class AnioLectivoController extends ControllerGenerico<AnioLectivo, DataG
         if(al.getFechaInicio() == null || al.getFechaFin() == null) {
             throw new IllegalArgumentException("Debe incluirse la fecha de inicio y fin del año lectivo");
         }
-        if(al.getFechaInicio().isBefore(al.getFechaFin())) {
+        if(al.getFechaInicio().isAfter(al.getFechaFin())) {
             throw new IllegalArgumentException("La fecha de Inicio no puede ser posterior a la fecha de fin");
         }
         return super.add(al);

@@ -1,0 +1,21 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <title>API UniversidadJPA - Swagger UI</title>
+    <link rel="stylesheet" href="./webjars/swagger-ui/5.18.2/swagger-ui.css">
+</head>
+<body>
+<div id="swagger-ui"></div>
+<script src="./webjars/swagger-ui/5.18.2/swagger-ui-bundle.js"></script>
+<script>
+    window.onload = () => {
+        window.ui = SwaggerUIBundle({
+            url: "./openapi.yaml",
+            dom_id: "#swagger-ui",
+            deepLinking: true
+        });
+    };
+</script>
+</body>
+</html>

@@ -30,6 +30,7 @@
           <element id="library" level="project" name="Maven: com.google.code.gson:gson:2.14.0" />
           <element id="library" level="project" name="Maven: com.google.errorprone:error_prone_annotations:2.48.0" />
           <element id="library" level="project" name="Maven: org.postgresql:postgresql:42.7.14" />
+          <element id="library" level="project" name="Maven: org.webjars:swagger-ui:5.18.2" />
         </element>
       </element>
       <element id="javaee-facet-resources" facet="UniversidadJPA/web/Web" />
