@@ -35,7 +35,7 @@ public class DataPago extends DataGenerico<Pago> {
     public Pago add(Pago p) {
         Set<Pago> pagos = daoCuota.addNewPago(p).getPagos();
         int length = pagos.toArray().length;
-        return (Pago) pagos.toArray()[length-1];
+        return (Pago) pagos.toArray()[length-1]; //No devuelvo el pago generado.... devuelvo cualquier otro
         //throw new RuntimeException("Los pagos deben guardarse de forma transaccional. No es posible implementar en un mismo nivel de capa esta solución.");
     }
 

@@ -19,6 +19,8 @@ public class PagoController extends ControllerGenerico<Pago, DataPago> {
 
     @Override
     public Pago add(Pago p) throws Exception {
+        super.validarEntidad(p);
+
         Cuota cuota = cuotaDao.getById(p.getCuota());
         if(cuota == null) {
             throw new IllegalArgumentException("La cuota es inexistente");
@@ -38,7 +40,10 @@ public class PagoController extends ControllerGenerico<Pago, DataPago> {
     }
 
     public List<Pago> getPagosByCuota(Cuota c) {
-        List<Pago> pagos = ((DataPago) dao).getByCuota(c);
-        return pagos;
+        if(c==null) {
+            throw new IllegalArgumentException("La cuota no puede ser nula");
+        }
+        return  ((DataPago) dao).getByCuota(c);
+
     }
 }

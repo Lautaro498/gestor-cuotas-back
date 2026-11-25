@@ -27,6 +27,12 @@ public class InscripcionController extends ControllerGenerico<Inscripcion, DataI
      */
     @Override
     public Inscripcion add(Inscripcion inscripcion) throws Exception {
+        super.validarEntidad(inscripcion);
+
+        if(inscripcion.getAlumno()==null) {
+            throw new IllegalArgumentException("La inscripción debe contener el ID de un Alumno");
+        }
+
         Alumno alumno = alumnoDao.getById(inscripcion.getAlumno());
 
         if(alumno==null) {

@@ -10,6 +10,7 @@ public class AnioLectivoController extends ControllerGenerico<AnioLectivo, DataG
 
     @Override
     public AnioLectivo add(AnioLectivo al) throws Exception {
+        super.validarEntidad(al);
         if(al.getFechaInicio() == null || al.getFechaFin() == null) {
             throw new IllegalArgumentException("Debe incluirse la fecha de inicio y fin del año lectivo");
         }

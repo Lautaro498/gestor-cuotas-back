@@ -7,7 +7,7 @@ import java.util.List;
 public class DataGenerico<T extends EntityInterface> {
 
     // Almacena el tipo de clase (Ej. Alumno.class) para saber a qué tabla apuntar
-    private Class<T> claseEntidad;
+    private final Class<T> claseEntidad;
 
     public DataGenerico(Class<T> claseEntidad) {
         this.claseEntidad = claseEntidad;
@@ -48,8 +48,12 @@ public class DataGenerico<T extends EntityInterface> {
 
     // 3. READ ONE - Busca un registro por su Clave Primaria (ID)
     public T getById(T entidad) {
+
         EntityManager em = EntityManagerUtil.getEntityManager();
         try {
+            if (entidad == null || entidad.getId() == null) {
+                throw new RuntimeException("No se puede buscar un objeto sin ID o vacio");
+            }
             return em.find(claseEntidad, entidad.getId());
         } catch (Exception e) {
             throw new RuntimeException("Error al obtener por ID: " + e.getMessage());
@@ -64,6 +68,9 @@ public class DataGenerico<T extends EntityInterface> {
         EntityManager em = EntityManagerUtil.getEntityManager();
         T entidadActualizada = null;
         try {
+            if (entidad == null || entidad.getId() == null) {
+                throw new RuntimeException("No se puede buscar un objeto sin ID o vacio");
+            }
             em.getTransaction().begin();
 
             Integer idFisico = entidad.getId();
@@ -86,6 +93,7 @@ public class DataGenerico<T extends EntityInterface> {
                 em.getTransaction().rollback();
             };
             e.printStackTrace();
+            throw new RuntimeException("Error al actualizar entidad: " + e.getMessage());
         } finally {
             em.close();
         }

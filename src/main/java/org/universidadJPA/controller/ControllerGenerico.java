@@ -16,7 +16,11 @@ public class ControllerGenerico<T extends EntityInterface, D extends  DataGeneri
         this.dao = daoEspecifico;
     }
 
-
+    public void validarEntidad(T entidad){
+        if(entidad == null) {
+            throw new IllegalArgumentException("Debe ingresar una entidad valida distinta de nulo");
+        }
+    }
 
     public T add(T entidad) throws Exception {
         // Comportamiento por defecto: guardar sin hacer preguntas

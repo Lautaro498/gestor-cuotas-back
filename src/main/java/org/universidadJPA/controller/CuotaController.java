@@ -43,6 +43,8 @@ public class CuotaController extends ControllerGenerico<Cuota, DataCuota>{
     public Cuota add(Cuota c) throws Exception {
          //DEBO HIDRATAR EL MODELO
 
+        super.validarEntidad(c);
+
         //Verificar que no se asigne desde afuera un valor de descuento
         c.setPorcentajeDescuento(new BigDecimal(0));
         c.setImporteBase(c.getImporteBase() != null ? c.getImporteBase() : new BigDecimal(0) );
@@ -82,6 +84,11 @@ public class CuotaController extends ControllerGenerico<Cuota, DataCuota>{
 
 
     public Cuota addPagoCuota(Pago p)  {
+
+        if(p == null) {
+            throw new IllegalArgumentException("El objeto no puede ser nulo");
+        }
+
         Cuota cuota = dao.getById(p.getCuota()); // Ya trae cuota + pagos en memoria
         if (cuota == null) {
             throw new IllegalArgumentException("La cuota no existe.");

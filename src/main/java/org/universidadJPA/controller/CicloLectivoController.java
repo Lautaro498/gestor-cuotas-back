@@ -27,6 +27,11 @@ public class CicloLectivoController extends ControllerGenerico<CicloLectivo, Dat
      */
     @Override
     public CicloLectivo add(CicloLectivo cicloLectivo) throws Exception {
+        super.validarEntidad(cicloLectivo);
+
+        if(cicloLectivo.getCurso()==null) {
+            throw new IllegalArgumentException("El ciclo lectivo debe tener un IdCurso");
+        }
 
         Curso curso = cursoDao.getById(cicloLectivo.getCurso());
         if (curso == null) {

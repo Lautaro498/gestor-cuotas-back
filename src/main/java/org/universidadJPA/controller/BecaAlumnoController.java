@@ -31,6 +31,7 @@ public class BecaAlumnoController extends ControllerGenerico<BecaAlumno, DataBec
      */
     @Override
     public BecaAlumno add(BecaAlumno becaAlumno) throws Exception {
+        super.validarEntidad(becaAlumno);
 
         if(becaAlumno.getFechaDesde() == null || becaAlumno.getFechaDesde().isBefore(LocalDate.now())) {
             becaAlumno.setFechaDesde(LocalDate.now());
