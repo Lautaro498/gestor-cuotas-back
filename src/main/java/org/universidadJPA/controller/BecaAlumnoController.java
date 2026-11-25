@@ -1,4 +1,67 @@
 package org.universidadJPA.controller;
 
-public class BecaAlumnoController {
+import org.universidadJPA.data.DataAlumno;
+import org.universidadJPA.data.DataBecaAlumno;
+import org.universidadJPA.data.DataGenerico;
+import org.universidadJPA.entities.Alumno;
+import org.universidadJPA.entities.Beca;
+import org.universidadJPA.entities.BecaAlumno;
+
+import java.time.LocalDate;
+
+public class BecaAlumnoController extends ControllerGenerico<BecaAlumno, DataBecaAlumno>{
+    DataGenerico<Beca> becaDao;
+    DataAlumno alumnoDao;
+
+    public BecaAlumnoController() {
+        super(new DataBecaAlumno());
+        becaDao = new DataGenerico<>(Beca.class);
+        alumnoDao = new DataAlumno();
+    }
+
+    /**
+     *
+     * Verifica que exista Beca y Alumno, la FechaHasta mayor a actual y mayor a fechaDesde. Si no existe fechaDesde o es menor
+     * a la fecha actual, se le asigna la fechaActual.
+     * Vericia que el Alumno no tenga ninguna Beca activa para la fecha de Inicio de la nueva Beca.
+     *
+     * @param becaAlumno
+     * @return
+     * @throws Exception
+     */
+    @Override
+    public BecaAlumno add(BecaAlumno becaAlumno) throws Exception {
+
+        if(becaAlumno.getFechaDesde() == null || becaAlumno.getFechaDesde().isBefore(LocalDate.now())) {
+            becaAlumno.setFechaDesde(LocalDate.now());
+        }
+        if(becaAlumno.getFechaDesde() != null && becaAlumno.getFechaHasta() != null) {
+            if (becaAlumno.getFechaHasta().isBefore(becaAlumno.getFechaDesde())) {
+                throw new IllegalArgumentException("La Fecha Hasta no puede ser anterior a la Fecha Desde");
+            }
+        }
+
+        Beca beca = becaDao.getById(becaAlumno.getBeca());
+        if(beca==null) {
+            throw new IllegalArgumentException("Beca Inexistente");
+        }
+
+        Alumno alumno = alumnoDao.getById(becaAlumno.getAlumno());
+        if (alumno == null ) {
+            throw new IllegalArgumentException("Alumno inexistente");
+        }
+
+        //Si el alumnoTiene una Beca con fecha_Hasta == null o fecha_Hasta posterior a la fechaDesde del
+        //que se quiere cargar es invalido.
+        // RN: Un alumno solo puede tener en un momento dado una beca.
+
+        BecaAlumno becaAlumnoActual = ((DataBecaAlumno) dao).findByAlumnoAndFecha(alumno, becaAlumno.getFechaDesde());
+        if (becaAlumnoActual!=null) {
+            //Si existe una beca activa para el momento de inicio de la que se esta intentando cargar...
+            throw new RuntimeException("El Alumno solo puede tener una unica Beca activa en un mismo momento dado.");
+        }
+
+
+        return super.add(becaAlumno);
+    }
 }
