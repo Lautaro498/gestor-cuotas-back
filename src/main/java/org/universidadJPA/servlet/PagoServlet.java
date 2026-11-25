@@ -29,6 +29,7 @@ public class PagoServlet extends ServletGenerico<Pago, ControllerGenerico<Pago, 
         String paramCuotaId = req.getParameter("cuotaId");
 
         // Caso puntual: GET /api/pagos?cuotaId=1
+        // Busca los Pagos de una cuota puntual
         if (paramCuotaId != null) {
             resp.setContentType("application/json");
             resp.setCharacterEncoding("UTF-8");

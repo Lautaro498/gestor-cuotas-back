@@ -42,7 +42,9 @@ public class CuotaController extends ControllerGenerico<Cuota, DataCuota>{
     public Cuota add(Cuota c) throws Exception {
          //DEBO HIDRATAR EL MODELO
 
-        //TODO Verificar que no se asigne desde afuera un valor de descuento
+        //Verificar que no se asigne desde afuera un valor de descuento
+        c.setPorcentajeDescuento(new BigDecimal(0));
+        c.setImporteBase(c.getImporteBase() != null ? c.getImporteBase() : new BigDecimal(0) );
 
         //Verifico la existencia de la Inscripción
         Inscripcion inscripcion = inscripcionDao.getById(c.getInscripcion());
