@@ -20,12 +20,15 @@ public class PagoController extends ControllerGenerico<Pago, DataPago> {
     @Override
     public Pago add(Pago p) throws Exception {
         super.validarEntidad(p);
+        if(p.getFormaPago() == null || p.getFormaPago().isBlank()) {
+            throw new IllegalArgumentException("Debe detallarse una forma de pago");
+        }
 
         Cuota cuota = cuotaDao.getById(p.getCuota());
         if(cuota == null) {
             throw new IllegalArgumentException("La cuota es inexistente");
         }
-        if(p.getImporte().compareTo(new BigDecimal(0)) <= 0) {
+        if(p.getImporte() == null && p.getImporte().compareTo(new BigDecimal(0)) <= 0) {
             throw new IllegalArgumentException("El importe a pagar debe ser mayor a cero");
         }
         if(p.getFecha() == null) {

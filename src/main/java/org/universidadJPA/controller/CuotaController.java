@@ -161,9 +161,6 @@ public class CuotaController extends ControllerGenerico<Cuota, DataCuota>{
         return ((DataCuota) dao).generarCuotasDesdeListado(cuotasGenerar);
 
 
-
-
-
         //Verificar:
         // 1. El cilo lectivo NO tiene alumnos. -> NADA
         //2. Ya se ha generado la cuota de ese mes (CA: Lo delego al motor BBDD?) -> Si el intervalo tiene

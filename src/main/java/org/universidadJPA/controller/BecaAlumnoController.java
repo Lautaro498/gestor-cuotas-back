@@ -56,11 +56,14 @@ public class BecaAlumnoController extends ControllerGenerico<BecaAlumno, DataBec
         //que se quiere cargar es invalido.
         // RN: Un alumno solo puede tener en un momento dado una beca.
 
-        BecaAlumno becaAlumnoActual = ((DataBecaAlumno) dao).findByAlumnoAndFecha(alumno, becaAlumno.getFechaDesde());
-        if (becaAlumnoActual!=null) {
+        boolean solapamiento = ((DataBecaAlumno) dao).existeSolapamiento(alumno, becaAlumno.getFechaDesde(), becaAlumno.getFechaHasta());
+        if (solapamiento) {
             //Si existe una beca activa para el momento de inicio de la que se esta intentando cargar...
             throw new RuntimeException("El Alumno solo puede tener una unica Beca activa en un mismo momento dado.");
         }
+
+        becaAlumno.setAlumno(alumno);
+        becaAlumno.setBeca(beca);
 
 
         return super.add(becaAlumno);

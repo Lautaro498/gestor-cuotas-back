@@ -85,7 +85,7 @@ public class CicloLectivo implements EntityInterface {
 		this.preceptor = preceptor;
 	}
 	
-	public int getCantidadAlumnos() {
+	public Integer getCantidadAlumnos() {
 		return this.cantidadAlumnos;
 	}
 	

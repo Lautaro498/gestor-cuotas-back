@@ -36,4 +36,22 @@ public class DataBecaAlumno extends DataGenerico<BecaAlumno> {
             em.close();
         }
     }
+
+    public boolean existeSolapamiento(Alumno a, LocalDate nuevaDesde, LocalDate nuevaHasta) {
+        EntityManager em = EntityManagerUtil.getEntityManager();
+        try {
+            String jpql = "SELECT COUNT(ba) FROM BecaAlumno ba " +
+                    "WHERE ba.alumno.dni = :dni " +
+                    "AND (ba.fechaHasta IS NULL OR ba.fechaHasta >= :nuevaDesde) " +
+                    "AND (:nuevaHasta IS NULL OR ba.fechaDesde <= :nuevaHasta)";
+            Long count = em.createQuery(jpql, Long.class)
+                    .setParameter("dni", a.getDni())
+                    .setParameter("nuevaDesde", nuevaDesde)
+                    .setParameter("nuevaHasta", nuevaHasta)
+                    .getSingleResult();
+            return count != null && count > 0;
+        } finally {
+            em.close();
+        }
+    }
 }
