@@ -7,7 +7,7 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import org.universidadJPA.controller.ControllerGenerico;
 import org.universidadJPA.entities.EntityInterface;
-import org.universidadJPA.util.LocalDateAdapterUtil;
+import org.universidadJPA.servlet.LocalDateAdapterUtil;
 
 import java.io.IOException;
 import java.time.LocalDate;
@@ -18,7 +18,7 @@ public abstract class ServletGenerico<T extends EntityInterface, C extends Contr
 
     protected C controller;
     protected Gson gson;
-    private Class<T> claseEntidad; // Para que Gson sepa a qué clase convertir el JSON entrante
+    private final Class<T> claseEntidad; // Para que Gson sepa a qué clase convertir el JSON entrante
 
     // El hijo nos pasará su Controller específico y su clase
     public ServletGenerico(C controller, Class<T> claseEntidad) {
