@@ -9,7 +9,7 @@ import org.universidadJPA.entities.BecaAlumno;
 
 
 @WebServlet("/api/becaalumno/*")
-public class BecaAlumnoServlet extends ServletGenerico<BecaAlumno, ControllerGenerico<BecaAlumno, DataBecaAlumno>>{
+public class BecaAlumnoServlet extends ServletGenerico<BecaAlumno, BecaAlumnoController>{
     public BecaAlumnoServlet() {
         // Instanciamos el DAO y el Controller genéricos en cascada directamente en el constructor
         super(

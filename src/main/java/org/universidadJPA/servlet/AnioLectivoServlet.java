@@ -7,7 +7,7 @@ import org.universidadJPA.data.DataGenerico;
 import org.universidadJPA.entities.AnioLectivo;
 
 @WebServlet("/api/anioslectivos/*")
-public class AnioLectivoServlet extends ServletGenerico<AnioLectivo, ControllerGenerico<AnioLectivo, DataGenerico<AnioLectivo>>> {
+public class AnioLectivoServlet extends ServletGenerico<AnioLectivo, AnioLectivoController> {
 
     public AnioLectivoServlet() {
         // Instanciamos el DAO y el Controller genéricos en cascada directamente en el constructor

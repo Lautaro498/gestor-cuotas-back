@@ -2,12 +2,10 @@ package org.universidadJPA.controller;
 
 import org.universidadJPA.data.DataCurso;
 import org.universidadJPA.data.DataGenerico;
-import org.universidadJPA.entities.AnioLectivo;
-import org.universidadJPA.entities.CicloLectivo;
-import org.universidadJPA.entities.Cuota;
-import org.universidadJPA.entities.Curso;
+import org.universidadJPA.entities.*;
 
 import javax.xml.crypto.Data;
+import java.util.List;
 
 public class CicloLectivoController extends ControllerGenerico<CicloLectivo, DataGenerico<CicloLectivo>> {
     DataCurso cursoDao;
