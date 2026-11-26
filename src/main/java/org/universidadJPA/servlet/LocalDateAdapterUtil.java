@@ -1,4 +1,4 @@
-package org.universidadJPA.util;
+package org.universidadJPA.servlet;
 
 import com.google.gson.*;
 import java.lang.reflect.Type;
