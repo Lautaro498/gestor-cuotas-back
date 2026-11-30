@@ -8,6 +8,8 @@ import org.universidadJPA.entities.CicloLectivo;
 import org.universidadJPA.entities.Inscripcion;
 
 import java.time.LocalDate;
+import java.util.*;
+import java.util.stream.Collectors;
 
 public class InscripcionController extends ControllerGenerico<Inscripcion, DataInscripcion>{
     DataGenerico<CicloLectivo> cicloLectivoDao;
@@ -21,9 +23,9 @@ public class InscripcionController extends ControllerGenerico<Inscripcion, DataI
     /**
      * Verifica que existan Alumno y Ciclo Lectivo. Asigna por defecto activo en True y la fecha de Inscripción la actual.
      *
-     * @param inscripcion
-     * @return Inscripcion registrada
-     * @throws Exception
+     * @param inscripcion - Inscripcion a registrar
+     * @return Inscripcion - registrada
+     * @throws Exception - Errores en parametros o a nivel BBDD.
      */
     @Override
     public Inscripcion add(Inscripcion inscripcion) throws Exception {
@@ -50,4 +52,118 @@ public class InscripcionController extends ControllerGenerico<Inscripcion, DataI
 
         return super.add(inscripcion);
     }
+
+
+    public List<Inscripcion> migrarAlumnos(CicloLectivo clAnterior, CicloLectivo clNuevo, List<Alumno> alumnosLista) {
+        //Verifica existencia de ambos ciclos lectivos.
+        //Verifica existencia alumnos
+        //Verifica que la inscripcion anterior sea estado true
+        //Verifica que los alumnos pertenezcan al clAnterior
+        //Genera las nuevas inscripciones
+        if (clAnterior == null || clAnterior.getId() == null) {
+            throw new IllegalArgumentException("Debe incluir un Ciclo Lectivo Anterior valido.");
+        }
+        if (clNuevo == null || clNuevo.getId() == null) {
+            throw new IllegalArgumentException("Debe incluir un Ciclo Lectivo Nuevo valido.");
+        }
+        if (clAnterior.getId().equals(clNuevo.getId())) {
+            throw new IllegalArgumentException("El Ciclo Lectivo Anterior y el Nuevo no pueden ser el mismo.");
+        }
+        if (alumnosLista == null || alumnosLista.isEmpty()) {
+            throw new IllegalArgumentException("Debe incluir al menos un alumno para migrar.");
+        }
+
+        // Valida que ningun alumno venga null o sin DNI y elimina repetidos
+        Set<Integer> dnisSolicitados = new LinkedHashSet<>();
+        for (Alumno a : alumnosLista) {
+            if (a == null || a.getDni() == null) {
+                throw new IllegalArgumentException("Todos los alumnos enviados deben contener un DNI valido.");
+            }
+            dnisSolicitados.add(a.getDni());
+        }
+
+        CicloLectivo cicloAnterior = cicloLectivoDao.getById(clAnterior);
+        if (cicloAnterior == null) {
+            throw new IllegalArgumentException("Ciclo Lectivo Anterior inexistente.");
+        }
+        if (cicloAnterior.getAnioLectivo() == null || cicloAnterior.getAnioLectivo().getFechaFin() == null) {
+            throw new RuntimeException("Deben las entidades de Anio Lectivo estar populadas en CicloLectivo y tener fecha de fin");
+        }
+        if (cicloAnterior.getAnioLectivo().getFechaFin().isAfter(LocalDate.now())) {
+            throw new IllegalArgumentException("No se pueden migrar inscripciones mientra el Ciclo Lectivo está vigente");
+        }
+
+        CicloLectivo cicloNuevo = cicloLectivoDao.getById(clNuevo);
+        if (cicloNuevo == null) {
+            throw new IllegalArgumentException("Ciclo Lectivo Nuevo inexistente.");
+        }
+
+        // Mapea DNI -> Alumno ya hidratado desde las inscripciones activas del ciclo origen
+        List<Inscripcion> inscripcionesCicloAnterior = ((DataInscripcion) dao).getByCicloLectivo(cicloAnterior);
+
+//        Map<Integer, Alumno> alumnosActivosPorDni = inscripcionesCicloAnterior.stream()
+//                .map(Inscripcion::getAlumno)
+//                .collect(Collectors.toMap(Alumno::getDni, a -> a, (a1, a2) -> a1));
+
+       Map<Integer, Alumno> alumnosActivosPorDni = new HashMap<>();
+        for (Inscripcion inscripcion : inscripcionesCicloAnterior) {
+            Alumno a = inscripcion.getAlumno();
+            alumnosActivosPorDni.put(a.getDni(), a);
+        }
+
+
+        List<Integer> dnisInvalidos = dnisSolicitados.stream()
+                .filter(dni -> !alumnosActivosPorDni.containsKey(dni))
+                .toList();
+
+        if (!dnisInvalidos.isEmpty()) {
+            throw new IllegalArgumentException(
+                    "Los siguientes DNI no tienen inscripcion activa en el ciclo lectivo origen: " + dnisInvalidos
+            );
+        }
+
+        List<Inscripcion> inscripcionesDarBaja = new ArrayList<>();
+        for (Inscripcion insc : inscripcionesCicloAnterior) {
+            if(dnisSolicitados.contains(insc.getAlumno().getDni())) {
+                insc.setActivo(false);
+                inscripcionesDarBaja.add(insc);
+            }
+        }
+
+        List<Inscripcion> inscripcionesNuevas = new ArrayList<>();
+        LocalDate hoy = LocalDate.now();
+
+        for (Integer dni : dnisSolicitados) {
+            Inscripcion insc = new Inscripcion();
+            insc.setFechaInscripcion(hoy);
+            insc.setActivo(true);
+            insc.setCicloLectivo(cicloNuevo);                  // Hidratado
+            insc.setAlumno(alumnosActivosPorDni.get(dni));     // Hidratado
+
+            inscripcionesNuevas.add(insc);
+        }
+
+        //Modificiar las inscripcionesAnterior y dar de baja. -->
+        //METODO PARA HACER AMBOS EN UNA MISMA TRANSACCIÓN
+        return ((DataInscripcion) dao).migrarInscripcionesTransaccional(inscripcionesNuevas, inscripcionesDarBaja);
+
+        //EN CASO DE HACER EN DOS PROCESOS SEPARADOS
+        //((DataInscripcion) dao).updateFromList(inscripcionesCicloAnterior);
+        //return ((DataInscripcion) dao).generarInscripcionesDesdeListado(inscripcionesNuevas);
+    }
+
+    public List<Inscripcion> getInscripcionesByCicloLectivo (CicloLectivo cl) {
+        if(cl == null || cl.getId()==null) {
+            throw new IllegalArgumentException("Debe incluir un ciclo lectivo con ID valido");
+        }
+        CicloLectivo cicloLectivo = cicloLectivoDao.getById(cl);
+        if (cicloLectivo == null) {
+            throw new IllegalArgumentException("Ciclo Lectivo inexistente.");
+        }
+
+        return ((DataInscripcion) dao).getByCicloLectivo(cicloLectivo);
+
+
+    }
+
 }

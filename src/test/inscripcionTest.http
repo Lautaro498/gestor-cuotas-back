@@ -1,0 +1,59 @@
+@baseUrl = http://localhost:8080/universidad/api
+
+
+### 1. Crear el Año Lectivo próximo (2027)
+POST {{baseUrl}}/anioslectivos
+Content-Type: application/json
+
+{
+  "anio": 2027,
+  "fechaInicio": "2027-03-01",
+  "fechaFin": "2027-12-15"
+}
+
+### Listar todos los Años Lectivos
+GET {{baseUrl}}/anioslectivos
+
+
+### Listar todos los cursos
+GET {{baseUrl}}/cursos
+
+### Crear un nuevo curso
+POST {{baseUrl}}/cursos
+Content-Type: application/json
+
+{
+  "nivel": 2,
+  "division": 1
+}
+### Listar todos los ciclos lectivos
+GET {{baseUrl}}/ciclos
+
+### 2. Crear el Ciclo Lectivo (reemplazar los IDs según tu base)
+POST {{baseUrl}}/ciclos
+Content-Type: application/json
+
+{
+  "anioLectivo": {
+    "id": 2
+  },
+  "curso": {
+    "id": 3
+  },
+  "salon": 205,
+  "preceptor": "Carlos Mendoza"
+}
+
+
+### Listar Inscripciones by Ciclo Lectivo
+GET {{baseUrl}}/inscripciones?cicloId=2
+
+### MIGRAR INSCRIPCIONES
+POST {{baseUrl}}/inscripciones/migracion
+Content-Type: application/json
+
+{
+  "cicloAnteriorId": 1,
+  "cicloNuevoId": 2,
+  "alumnosDniPasaron": [41999654,40123456]
+}

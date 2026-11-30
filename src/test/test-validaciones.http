@@ -1,0 +1,97 @@
+@baseUrl = http://localhost:8080/universidad/api
+
+### [TEST 1] AnioLectivo - Debe FALLAR (400) porque inicio > fin
+POST {{baseUrl}}/anioslectivos
+Content-Type: application/json
+
+{
+  "anio": 2027,
+  "fechaInicio": "2027-12-15",
+  "fechaFin": "2027-03-01"
+}
+
+### [TEST 2] AnioLectivo - Debe PASAR (201)
+POST {{baseUrl}}/anioslectivos
+Content-Type: application/json
+
+{
+  "anio": 2027,
+  "fechaInicio": "2027-03-01",
+  "fechaFin": "2027-12-15"
+}
+
+### [TEST 3] Beca - Debe FALLAR (400) descuento fuera de rango
+POST {{baseUrl}}/becas
+Content-Type: application/json
+
+{
+  "tipo": "Invalida",
+  "descuento": 150.0
+}
+
+### [TEST 4] Beca - Debe FALLAR (400) sin descuento (no debe tirar NPE)
+POST {{baseUrl}}/becas
+Content-Type: application/json
+
+{
+  "tipo": "Sin descuento"
+}
+
+### [TEST 5] BecaAlumno - Debe FALLAR (400) fechaHasta < fechaDesde
+POST {{baseUrl}}/becaalumno
+Content-Type: application/json
+
+{
+  "alumno": { "dni": 42150321 },
+  "beca": { "id": 1 },
+  "fechaDesde": "2026-12-01",
+  "fechaHasta": "2026-11-01"
+}
+
+### [TEST 6] Cuota - Debe FALLAR (400) mes invalido (valida que CuotaServlet use CuotaController)
+POST {{baseUrl}}/cuotas
+Content-Type: application/json
+
+{
+  "inscripcion": { "id": 1 },
+  "mes": 15,
+  "importeBase": 60000.00,
+  "vencimiento": "2026-12-10"
+}
+
+### [TEST 7] Cuota - Debe PASAR (201) calculando descuento e importe automaticamente
+POST {{baseUrl}}/cuotas
+Content-Type: application/json
+
+{
+  "inscripcion": { "id": 2 },
+  "mes": 8,
+  "importeBase": 60000.00,
+  "vencimiento": "2026-12-10",
+  "codigoPago": "CUO-2026-12-TEST"
+}
+
+### [TEST 8] Pago - Debe FALLAR (400) fecha futura
+POST {{baseUrl}}/pagos
+Content-Type: application/json
+
+{
+  "cuota": { "id": 1 },
+  "fecha": "2099-01-01",
+  "formaPago": "Efectivo",
+  "importe": 1000.00
+}
+
+### [TEST 9] Pago - Debe FALLAR (400) inmutabilidad en PUT
+PUT {{baseUrl}}/pagos
+Content-Type: application/json
+
+{
+  "id": 1,
+  "formaPago": "Efectivo",
+  "importe": 500.00
+}
+
+### [TEST 10] Pago - Consultar DTO agrupado por cuota
+GET {{baseUrl}}/pagos?cuotaId=1
+Accept: application/json

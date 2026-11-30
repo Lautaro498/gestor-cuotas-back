@@ -1,20 +1,128 @@
 package org.universidadJPA.servlet;
 
 import jakarta.servlet.annotation.WebServlet;
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
+import org.universidadJPA.controller.CicloLectivoController;
 import org.universidadJPA.controller.ControllerGenerico;
 import org.universidadJPA.controller.InscripcionController;
 import org.universidadJPA.data.DataGenerico;
 import org.universidadJPA.data.DataInscripcion;
+import org.universidadJPA.dto.InscripcionesPorCicloDTO;
+import org.universidadJPA.dto.MigrarCicloLectivoDTO;
+import org.universidadJPA.entities.Alumno;
+import org.universidadJPA.entities.CicloLectivo;
 import org.universidadJPA.entities.Inscripcion;
 
-@WebServlet("/api/inscripciones/*")
-public class InscripcionServlet extends ServletGenerico<Inscripcion, ControllerGenerico<Inscripcion, DataInscripcion>> {
+import java.io.IOException;
+import java.util.ArrayList;
+import java.util.List;
 
+@WebServlet("/api/inscripciones/*")
+public class InscripcionServlet extends ServletGenerico<Inscripcion, InscripcionController> {
+
+    private final CicloLectivoController cicloLectivoController;
     public InscripcionServlet() {
         // Armamos la cascada de genéricos pasando la clase Inscripcion
         super(
                 new InscripcionController(),
                 Inscripcion.class
         );
+        cicloLectivoController = new CicloLectivoController();
+    }
+
+    @Override
+    protected void doPost(HttpServletRequest req, HttpServletResponse resp) throws IOException {
+
+        //Si la ruta es /inscripcion/migracion
+        //Ejecuta el metodo migrar
+        //ya se ejecuta arriba:
+        String pathInfo = req.getPathInfo();
+
+        if("/migracion".equals(pathInfo) || "/migracion/".equals(pathInfo)) {
+            resp.setContentType("application/json");
+            resp.setCharacterEncoding("UTF-8");
+
+            try {
+                MigrarCicloLectivoDTO migracion = gson.fromJson(req.getReader(), MigrarCicloLectivoDTO.class);
+                if(migracion == null) {
+                    throw new IllegalArgumentException("Debe ingresar los parametros solicitados para migrar");
+                }
+                CicloLectivo clNuevo = new CicloLectivo();
+                clNuevo.setId(migracion.getCicloNuevoId());
+                CicloLectivo clAnterior = new CicloLectivo();
+                clAnterior.setId(migracion.getCicloAnteriorId());
+                List<Alumno> alumnosLista = new ArrayList<>();
+
+                if (migracion.getAlumnosDniPasaron() != null) {
+                        for (Integer dni : migracion.getAlumnosDniPasaron()) {
+                            Alumno a = new Alumno();
+                            a.setDni(dni);
+                            alumnosLista.add(a);
+                        }
+                }
+
+
+                List<Inscripcion> nuevasInscripciones = controller.migrarAlumnos(clAnterior, clNuevo, alumnosLista);
+
+                resp.setStatus(HttpServletResponse.SC_CREATED);
+                resp.getWriter().print(gson.toJson(nuevasInscripciones));
+            } catch (Exception e) {
+                resp.setStatus(HttpServletResponse.SC_BAD_REQUEST);
+                String mensaje = (e.getMessage() != null) ? e.getMessage().replace("\"", "'") : "Error en la solicitud";
+                resp.getWriter().print("{\"error\": \"" + mensaje + "\"}");
+            }
+            return;
+        }
+
+        // Escenario estándar: POST /api/inscripciones
+        super.doPost(req, resp);
+    }
+
+    @Override
+    protected void doGet(HttpServletRequest req, HttpServletResponse resp) throws IOException {
+        //SI la ruta es /inscripcion?cicloId={}
+        String pathInfo = req.getPathInfo();
+        String cicloIdParam = req.getParameter("cicloId");
+
+        // Escenario específico: GET /api/inscripciones?cicloId=1
+        if ((pathInfo == null || "/".equals(pathInfo)) && cicloIdParam != null) {
+            resp.setContentType("application/json");
+            resp.setCharacterEncoding("UTF-8");
+
+            try {
+                if (cicloIdParam.isBlank()) {
+                    throw new IllegalArgumentException("Debe ingresar el ID del ciclo lectivo solicitado.");
+                }
+
+                Integer id = Integer.parseInt(cicloIdParam.trim());
+
+                CicloLectivo cl = new CicloLectivo();
+                cl.setId(id);
+
+                List<Inscripcion> inscripciones = controller.getInscripcionesByCicloLectivo(cl);
+
+                CicloLectivo cicloHidratado = cicloLectivoController.findOne(cl);
+                if (cicloHidratado == null) {
+                    throw new IllegalArgumentException("El ciclo lectivo solicitado no existe.");
+                }
+
+                InscripcionesPorCicloDTO respuesta = new InscripcionesPorCicloDTO(cicloHidratado, inscripciones);
+
+                resp.setStatus(HttpServletResponse.SC_OK); //200 OK
+                resp.getWriter().print(gson.toJson(respuesta));
+
+
+            } catch (NumberFormatException e) {
+                resp.setStatus(HttpServletResponse.SC_BAD_REQUEST);
+                resp.getWriter().print("{\"error\": \"El parametro cicloId debe ser un numero entero valido.\"}");
+            } catch (Exception e) {
+                resp.setStatus(HttpServletResponse.SC_BAD_REQUEST);
+                String mensaje = (e.getMessage() != null) ? e.getMessage().replace("\"", "'") : "Error en la solicitud";
+                resp.getWriter().print("{\"error\": \"" + mensaje + "\"}");
+            }
+            return;
+        }
+        super.doGet(req, resp);
     }
 }

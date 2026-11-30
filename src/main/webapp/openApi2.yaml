@@ -603,6 +603,38 @@ paths:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
 
+  /api/inscripciones/migracion:
+    post:
+      tags:
+        - Inscripciones
+      summary: Migra una lista de alumnos de un ciclo lectivo a otro
+      description: >
+        Valida la existencia de ambos ciclos lectivos (distintos entre si) y que todos los DNI indicados
+        posean una inscripcion activa en el ciclo origen. Crea en bloque las nuevas inscripciones en el ciclo destino
+        con fecha actual y activo=true de forma atomica.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/MigrarCicloLectivoDTO'
+      responses:
+        '201':
+          description: Nuevas inscripciones generadas correctamente
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/InscripcionResponse'
+        '400':
+          description: Error de validacion (ciclos inexistentes o iguales, DNI sin inscripcion activa en origen o alumno ya inscripto en destino)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+
   /api/becas:
     get:
       tags:
@@ -1522,3 +1554,28 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/PagoItemDTO'
+
+
+
+    MigrarCicloLectivoDTO:
+      type: object
+      required:
+        - cicloAnteriorId
+        - cicloNuevoId
+        - alumnosDniPasaron
+      properties:
+        cicloAnteriorId:
+          type: integer
+          example: 1
+        cicloNuevoId:
+          type: integer
+          example: 2
+        alumnosDniPasaron:
+          type: array
+          minItems: 1
+          description: Listado de DNIs de los alumnos activos en cicloAnteriorId que promocionan al cicloNuevoId
+          items:
+            type: integer
+          example:
+            - 42150321
+            - 43900112
