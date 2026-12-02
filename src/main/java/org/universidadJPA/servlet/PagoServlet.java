@@ -16,8 +16,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 @WebServlet("/api/pagos/*")
-public class PagoServlet extends ServletGenerico<Pago, ControllerGenerico<Pago, DataPago>> {
-    private CuotaController cuotaController;
+public class PagoServlet extends ServletGenerico<Pago, PagoController> {
 
     public PagoServlet() {
         super(new PagoController(),
@@ -39,7 +38,7 @@ public class PagoServlet extends ServletGenerico<Pago, ControllerGenerico<Pago, 
                 Cuota cFiltro = new Cuota();
                 cFiltro.setId(cuotaId);
 
-                List<Pago> pagos = ((PagoController) controller).getPagosByCuota(cFiltro);
+                List<Pago> pagos =  controller.getPagosByCuota(cFiltro);
 
 //                List<PagoItemDTO> pagosDto = pagos.stream()
 //                        .map(PagoItemDTO::new)

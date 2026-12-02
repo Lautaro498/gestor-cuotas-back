@@ -12,6 +12,7 @@ import java.util.Set;
 
 public class PagoController extends ControllerGenerico<Pago, DataPago> {
     DataCuota cuotaDao;
+
     public PagoController() {
         super(new DataPago());
         cuotaDao = new DataCuota();
@@ -20,33 +21,34 @@ public class PagoController extends ControllerGenerico<Pago, DataPago> {
     @Override
     public Pago add(Pago p) throws Exception {
         super.validarEntidad(p);
-        if(p.getFormaPago() == null || p.getFormaPago().isBlank()) {
-            throw new IllegalArgumentException("Debe detallarse una forma de pago");
+
+        if (p.getCuota() == null || p.getCuota().getId() == null) {
+            throw new IllegalArgumentException("Debe indicar el ID de la cuota a pagar.");
+        }
+        if (p.getFormaPago() == null || p.getFormaPago().isBlank()) {
+            throw new IllegalArgumentException("Debe detallarse una forma de pago.");
+        }
+        if (p.getImporte() == null || p.getImporte().compareTo(BigDecimal.ZERO) <= 0) {
+            throw new IllegalArgumentException("El importe a pagar debe ser mayor a cero.");
         }
 
-        Cuota cuota = cuotaDao.getById(p.getCuota());
-        if(cuota == null) {
-            throw new IllegalArgumentException("La cuota es inexistente");
-        }
-        if(p.getImporte() == null && p.getImporte().compareTo(new BigDecimal(0)) <= 0) {
-            throw new IllegalArgumentException("El importe a pagar debe ser mayor a cero");
-        }
-        if(p.getFecha() == null) {
+        if (p.getFecha() == null) {
             p.setFecha(LocalDate.now());
-        } else {
-            if(p.getFecha().isAfter(LocalDate.now())) {
-                throw new IllegalArgumentException("La fecha a registrar no puede ser posterior a la actual");
-            }
+        } else if (p.getFecha().isAfter(LocalDate.now())) {
+            throw new IllegalArgumentException("La fecha a registrar no puede ser posterior a la actual.");
         }
+
+        // Asegura que siempre sea un alta nueva
+        p.setId(null);
 
         return super.add(p);
     }
 
     public List<Pago> getPagosByCuota(Cuota c) {
-        if(c==null) {
-            throw new IllegalArgumentException("La cuota no puede ser nula");
+        if (c == null || c.getId() == null) {
+            throw new IllegalArgumentException("La cuota debe contener un ID valido.");
         }
-        return  ((DataPago) dao).getByCuota(c);
-
+        return ((DataPago) dao).getByCuota(c);
     }
+
 }

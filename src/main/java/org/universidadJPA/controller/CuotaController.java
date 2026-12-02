@@ -83,23 +83,6 @@ public class CuotaController extends ControllerGenerico<Cuota, DataCuota>{
 
 
 
-    public Cuota addPagoCuota(Pago p)  {
-
-        if(p == null) {
-            throw new IllegalArgumentException("El objeto no puede ser nulo");
-        }
-
-        Cuota cuota = dao.getById(p.getCuota()); // Ya trae cuota + pagos en memoria
-        if (cuota == null) {
-            throw new IllegalArgumentException("La cuota no existe.");
-        }
-
-        cuota.registrarNuevoPago(p); // Valida en memoria y enlaza el pago
-
-        // El merge del update() guarda el Pago nuevo y actualiza pagoCompleto en la misma transaccion
-        return dao.update(cuota);
-    }
-
 
 
 

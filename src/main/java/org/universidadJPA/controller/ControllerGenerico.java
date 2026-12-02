@@ -16,6 +16,11 @@ public class ControllerGenerico<T extends EntityInterface, D extends  DataGeneri
         this.dao = daoEspecifico;
     }
 
+    /**
+     * Ingresa una entidad y lanza un error en caso de que sea nul
+     * @param entidad - Entidad de la clase Generica T
+     * @throws IllegalArgumentException - En caso de que sea null se lanza.
+     */
     public void validarEntidad(T entidad){
         if(entidad == null) {
             throw new IllegalArgumentException("Debe ingresar una entidad valida distinta de nulo");

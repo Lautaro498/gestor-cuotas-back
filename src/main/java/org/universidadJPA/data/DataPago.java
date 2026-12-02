@@ -1,6 +1,7 @@
 package org.universidadJPA.data;
 
 import jakarta.persistence.EntityManager;
+import jakarta.persistence.LockModeType;
 import org.universidadJPA.entities.Cuota;
 import org.universidadJPA.entities.Pago;
 
@@ -33,10 +34,45 @@ public class DataPago extends DataGenerico<Pago> {
 
     @Override
     public Pago add(Pago p) {
-        Set<Pago> pagos = daoCuota.addNewPago(p).getPagos();
-        int length = pagos.toArray().length;
-        return (Pago) pagos.toArray()[length-1]; //No devuelvo el pago generado.... devuelvo cualquier otro
-        //throw new RuntimeException("Los pagos deben guardarse de forma transaccional. No es posible implementar en un mismo nivel de capa esta solución.");
+        if (p == null || p.getCuota() == null || p.getCuota().getId() == null) {
+            throw new IllegalArgumentException("El pago debe contener una cuota con ID.");
+        }
+
+        EntityManager em = EntityManagerUtil.getEntityManager();
+        try {
+            em.getTransaction().begin();
+
+            // PESSIMISTIC_WRITE bloquea la fila de la cuota hasta el commit
+            // evitando que dos pagos simultaneos (ej. caja + webhook) superen el saldo
+            Cuota cuota = em.find(Cuota.class, p.getCuota().getId(), LockModeType.PESSIMISTIC_WRITE);
+            if (cuota == null) {
+                throw new IllegalArgumentException("La cuota a pagar es inexistente.");
+            }
+
+            // Regla de dominio centralizada en la entidad (valida saldo y actualiza pagoCompleto)
+            cuota.registrarNuevoPago(p);
+
+            // persist() rellena el ID real en 'p'; Dirty Checking actualiza cuota.pagoCompleto
+            em.persist(p);
+
+            em.getTransaction().commit();
+            return p;
+
+        } catch (IllegalArgumentException | IllegalStateException e) {
+            if (em.getTransaction().isActive()) {
+                em.getTransaction().rollback();
+            }
+            throw e; // Sube el mensaje limpio de negocio hacia el Servlet
+        } catch (Exception e) {
+            if (em.getTransaction().isActive()) {
+                em.getTransaction().rollback();
+            }
+            throw new RuntimeException("Error al registrar el pago: " + e.getMessage(), e);
+        } finally {
+            if (em.isOpen()) {
+                em.close();
+            }
+        }
     }
 
     @Override

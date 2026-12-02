@@ -1,5 +1,5 @@
 @baseUrl = http://localhost:8080/universidad/api
-@cuotaId = 1
+@cuotaId = 23
 
 ### ============================================================
 ### 0. PREPARACION (Opcional: crear o verificar la cuota base)
@@ -15,17 +15,17 @@ POST {{baseUrl}}/cuotas
 Content-Type: application/json
 
 {
-  "inscripcion": {"id": 1 },
-  "mes": 5,
+  "inscripcion": {"id": 2 },
+  "mes": 4,
   "importeBase": 50000.00,
   "porcentajeDescuento": 0.00,
   "importe": 50000.00,
   "vencimiento": {
     "year": 2026,
-    "month": 5,
+    "month": 12,
     "day": 10
   },
-  "codigoPago": "CUOTA-TEST-001",
+  "codigoPago": "CUOTA-TEST-002",
   "pagoCompleto": false
 }
 
