@@ -325,6 +325,7 @@ export interface GenerarCuotasDTO {
 | :--- | :--- | :--- | :--- | :--- |
 | `GET` | `/api/inscripciones` | — | `200` `InscripcionResponse[]` | Lista todas las inscripciones en formato plano (`alumnoDni`, `cicloLectivoId`). |
 | `GET` | `/api/inscripciones?cicloId={id}` | Query `cicloId` | `200` `InscripcionesPorCicloDTO` | Devuelve `cicloLectivo` (`CicloLectivoResponse`) + arreglo liviano de alumnos inscriptos activos. |
+| `GET` | `/api/inscripciones?alumnoDni={dni}` | Query `alumnoDni` | `200` `InscripcionResponse[]` | Inscripciones (activas e históricas) de un alumno ordenadas por `fechaInscripcion` descendente. |
 | `GET` | `/api/inscripciones/{id}` | — | `200` `InscripcionResponse` / `404` | Obtiene por ID. |
 | `POST` | `/api/inscripciones` | `InscripcionRequest` | `201` `InscripcionResponse` | Asigna `activo = true` y `fechaInscripcion = hoy`. |
 | `POST` | `/api/inscripciones/migracion` | `MigrarCicloLectivoDTO` | `201` `InscripcionResponse[]` | **Migración masiva transaccional** (ver detalle abajo). |
@@ -341,7 +342,7 @@ export interface GenerarCuotasDTO {
 
 ### 3.6. Becas (`/api/becas`) y Asignaciones (`/api/becaalumno`)
 
-| Método | Ruta | Body | Respuesta | Notas |
+| Método | Ruta | Body / Query | Respuesta | Notas |
 | :--- | :--- | :--- | :--- | :--- |
 | `GET` | `/api/becas` | — | `200` `Beca[]` | Catálogo de becas. |
 | `GET` | `/api/becas/{id}` | — | `200` `Beca` / `404` | Obtiene por ID. |
@@ -349,6 +350,7 @@ export interface GenerarCuotasDTO {
 | `PUT` | `/api/becas` | `Beca` | `200` `Beca` | Actualiza beca. |
 | `DELETE` | `/api/becas` | `{ "id": number }` | `200` `MensajeResponse` | Enviar ID en el body. |
 | `GET` | `/api/becaalumno` | — | `200` `BecaAlumnoResponse[]` | Plano: incluye `alumnoDni`, `becaId`, `becaTipo` y `becaDescuento`. |
+| `GET` | `/api/becaalumno?alumnoDni={dni}` | Query `alumnoDni` | `200` `BecaAlumnoResponse[]` | Becas asignadas a un alumno ordenadas por `fechaDesde` descendente. |
 | `GET` | `/api/becaalumno/{id}` | — | `200` `BecaAlumnoResponse` / `404` | Obtiene por ID. |
 | `POST` | `/api/becaalumno` | `BecaAlumnoRequest` | `201` `BecaAlumnoResponse` | Impide superposición de becas activas en el rango de fechas. |
 | `PUT` | `/api/becaalumno` | `BecaAlumnoUpdateRequest` | `200` `BecaAlumnoResponse` | Útil para establecer `fechaHasta`. |

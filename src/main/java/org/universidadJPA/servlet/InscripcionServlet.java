@@ -84,11 +84,11 @@ public class InscripcionServlet extends ServletGenerico<Inscripcion, Inscripcion
 
     @Override
     protected void doGet(HttpServletRequest req, HttpServletResponse resp) throws IOException {
-        //SI la ruta es /inscripcion?cicloId={}
         String pathInfo = req.getPathInfo();
         String cicloIdParam = req.getParameter("cicloId");
+        String alumnoDniParam = req.getParameter("alumnoDni");
 
-        // Escenario específico: GET /api/inscripciones?cicloId=1
+        // Escenario específico 1: GET /api/inscripciones?cicloId=1
         if ((pathInfo == null || "/".equals(pathInfo)) && cicloIdParam != null) {
             resp.setContentType("application/json");
             resp.setCharacterEncoding("UTF-8");
@@ -112,9 +112,8 @@ public class InscripcionServlet extends ServletGenerico<Inscripcion, Inscripcion
 
                 InscripcionesPorCicloDTO respuesta = new InscripcionesPorCicloDTO(cicloHidratado, inscripciones);
 
-                resp.setStatus(HttpServletResponse.SC_OK); //200 OK
+                resp.setStatus(HttpServletResponse.SC_OK); // 200 OK
                 resp.getWriter().print(gson.toJson(respuesta));
-
 
             } catch (NumberFormatException e) {
                 resp.setStatus(HttpServletResponse.SC_BAD_REQUEST);
@@ -126,6 +125,38 @@ public class InscripcionServlet extends ServletGenerico<Inscripcion, Inscripcion
             }
             return;
         }
+
+        // Escenario específico 2: GET /api/inscripciones?alumnoDni=42150321
+        if ((pathInfo == null || "/".equals(pathInfo)) && alumnoDniParam != null) {
+            resp.setContentType("application/json");
+            resp.setCharacterEncoding("UTF-8");
+
+            try {
+                if (alumnoDniParam.isBlank()) {
+                    throw new IllegalArgumentException("Debe ingresar el DNI del alumno.");
+                }
+
+                Integer dni = Integer.parseInt(alumnoDniParam.trim());
+
+                Alumno alumnoFiltro = new Alumno();
+                alumnoFiltro.setDni(dni);
+
+                List<Inscripcion> inscripciones = controller.getInscripcionesByAlumno(alumnoFiltro);
+
+                resp.setStatus(HttpServletResponse.SC_OK);
+                resp.getWriter().print(gson.toJson(toResponseList(inscripciones)));
+
+            } catch (NumberFormatException e) {
+                resp.setStatus(HttpServletResponse.SC_BAD_REQUEST);
+                resp.getWriter().print("{\"error\": \"El parametro alumnoDni debe ser un numero entero valido.\"}");
+            } catch (Exception e) {
+                resp.setStatus(HttpServletResponse.SC_BAD_REQUEST);
+                String mensaje = (e.getMessage() != null) ? e.getMessage().replace("\"", "'") : "Error en la solicitud";
+                resp.getWriter().print("{\"error\": \"" + mensaje + "\"}");
+            }
+            return;
+        }
+
         super.doGet(req, resp);
     }
 }

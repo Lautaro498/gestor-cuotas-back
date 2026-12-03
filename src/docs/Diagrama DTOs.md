@@ -147,9 +147,9 @@ classDiagram
 | DTO | Rol | Endpoints donde se utiliza |
 | :--- | :--- | :--- |
 | `CicloLectivoResponseDTO` | Salida | `GET /api/ciclos`, `GET /api/ciclos/{id}`, `POST /api/ciclos`, `PUT /api/ciclos`, cabecera en `InscripcionesPorCicloDTO` |
-| `InscripcionResponseDTO` | Salida | `GET /api/inscripciones`, `GET /api/inscripciones/{id}`, `POST /api/inscripciones`, `PUT /api/inscripciones`, `POST /api/inscripciones/migracion` |
+| `InscripcionResponseDTO` | Salida | `GET /api/inscripciones`, `GET /api/inscripciones/{id}`, `GET /api/inscripciones?alumnoDni={dni}`, `POST /api/inscripciones`, `PUT /api/inscripciones`, `POST /api/inscripciones/migracion` |
 | `InscripcionesPorCicloDTO` + `InscripcionItemDTO` | Salida (agrupada) | `GET /api/inscripciones?cicloId={id}` |
-| `BecaAlumnoResponseDTO` | Salida | `GET /api/becaalumno`, `GET /api/becaalumno/{id}`, `POST /api/becaalumno`, `PUT /api/becaalumno` |
+| `BecaAlumnoResponseDTO` | Salida | `GET /api/becaalumno`, `GET /api/becaalumno/{id}`, `GET /api/becaalumno?alumnoDni={dni}`, `POST /api/becaalumno`, `PUT /api/becaalumno` |
 | `CuotaResponseDTO` | Salida | `GET /api/cuotas`, `GET /api/cuotas/{id}`, `GET /api/cuotas?alumnoDni={dni}`, `POST /api/cuotas`, `PUT /api/cuotas`, `POST /api/cuotas/generar` |
 | `PagoResponseDTO` | Salida | `GET /api/pagos`, `GET /api/pagos/{id}`, `POST /api/pagos` |
 | `PagosPorCuotaDTO` + `PagoItemDTO` | Salida (agrupada) | `GET /api/pagos?cuotaId={id}` (`PagoItemDTO` también se reutiliza dentro de `CuotaResponseDTO.pagos`) |

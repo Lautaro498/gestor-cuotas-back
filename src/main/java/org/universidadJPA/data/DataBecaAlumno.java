@@ -54,4 +54,26 @@ public class DataBecaAlumno extends DataGenerico<BecaAlumno> {
             em.close();
         }
     }
+
+    public List<BecaAlumno> getByAlumno(Alumno alumno) {
+        if (alumno == null || alumno.getDni() == null) {
+            throw new IllegalArgumentException("El alumno debe contener un DNI valido.");
+        }
+
+        EntityManager em = EntityManagerUtil.getEntityManager();
+        try {
+            String jpql = "SELECT ba FROM BecaAlumno ba " +
+                    "WHERE ba.alumno.dni = :dni " +
+                    "ORDER BY ba.fechaDesde DESC, ba.id DESC";
+            return em.createQuery(jpql, BecaAlumno.class)
+                    .setParameter("dni", alumno.getDni())
+                    .getResultList();
+        } catch (Exception e) {
+            throw new RuntimeException("Error al buscar las becas por alumno: " + e.getMessage());
+        } finally {
+            if (em.isOpen()) {
+                em.close();
+            }
+        }
+    }
 }

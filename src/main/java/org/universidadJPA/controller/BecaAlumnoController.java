@@ -8,6 +8,7 @@ import org.universidadJPA.entities.Beca;
 import org.universidadJPA.entities.BecaAlumno;
 
 import java.time.LocalDate;
+import java.util.List;
 
 public class BecaAlumnoController extends ControllerGenerico<BecaAlumno, DataBecaAlumno>{
     DataGenerico<Beca> becaDao;
@@ -69,5 +70,17 @@ public class BecaAlumnoController extends ControllerGenerico<BecaAlumno, DataBec
         return super.add(becaAlumno);
     }
 
+    public List<BecaAlumno> getBecasByAlumno(Alumno a) {
+        if (a == null || a.getDni() == null) {
+            throw new IllegalArgumentException("Debe indicar un alumno con DNI valido.");
+        }
+
+        Alumno alumnoExistente = alumnoDao.getById(a);
+        if (alumnoExistente == null) {
+            throw new IllegalArgumentException("No existe un alumno registrado con el DNI " + a.getDni());
+        }
+
+        return ((DataBecaAlumno) dao).getByAlumno(alumnoExistente);
+    }
 
 }

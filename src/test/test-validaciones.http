@@ -100,6 +100,14 @@ Accept: application/json
 GET {{baseUrl}}/becaalumno
 Accept: application/json
 
-### [TEST 12] Inscripciones - Verificar InscripcionResponseDTO plano (alumnoDni, cicloLectivoId)
+### [TEST 12] BecaAlumno - Filtrar becas asignadas por DNI de alumno
+GET {{baseUrl}}/becaalumno?alumnoDni=42150321
+Accept: application/json
+
+### [TEST 13] Inscripciones - Verificar InscripcionResponseDTO plano (alumnoDni, cicloLectivoId)
 GET {{baseUrl}}/inscripciones
+Accept: application/json
+
+### [TEST 14] Inscripciones - Filtrar inscripciones por DNI de alumno
+GET {{baseUrl}}/inscripciones?alumnoDni=42150321
 Accept: application/json

@@ -494,18 +494,25 @@ paths:
     get:
       tags:
         - Inscripciones
-      summary: Lista todas las inscripciones o las inscripciones de un ciclo lectivo especifico
+      summary: Lista todas las inscripciones o filtra por ciclo lectivo o DNI de alumno
       parameters:
         - name: cicloId
           in: query
           required: false
-          description: Si se especifica, devuelve InscripcionesPorCicloDTO con los datos del ciclo y el listado liviano de alumnos inscriptos.
+          description: Si se especifica, devuelve InscripcionesPorCicloDTO con los datos del ciclo y el listado liviano de alumnos inscriptos activos.
           schema:
             type: integer
             example: 1
+        - name: alumnoDni
+          in: query
+          required: false
+          description: Si se especifica (sin cicloId), devuelve InscripcionResponse[] del alumno ordenadas por fechaInscripcion descendente.
+          schema:
+            type: integer
+            example: 42150321
       responses:
         '200':
-          description: Listado general de inscripciones (sin cicloId) o resumen InscripcionesPorCicloDTO (con cicloId)
+          description: Listado de inscripciones (sin filtros o con alumnoDni) o resumen InscripcionesPorCicloDTO (con cicloId)
           content:
             application/json:
               schema:
@@ -515,7 +522,7 @@ paths:
                       $ref: '#/components/schemas/InscripcionResponse'
                   - $ref: '#/components/schemas/InscripcionesPorCicloDTO'
         '400':
-          description: Parametro cicloId invalido o ciclo lectivo inexistente
+          description: Parametro cicloId o alumnoDni invalido, o ciclo/alumno inexistente
           content:
             application/json:
               schema:
@@ -766,7 +773,15 @@ paths:
     get:
       tags:
         - BecaAlumno
-      summary: Lista todas las asignaciones de becas a alumnos
+      summary: Lista todas las asignaciones de becas a alumnos o filtra por DNI del alumno
+      parameters:
+        - name: alumnoDni
+          in: query
+          required: false
+          description: Si se especifica, devuelve las becas asignadas al alumno ordenadas por fechaDesde descendente.
+          schema:
+            type: integer
+            example: 42150321
       responses:
         '200':
           description: Listado de becas asignadas
@@ -776,6 +791,12 @@ paths:
                 type: array
                 items:
                   $ref: '#/components/schemas/BecaAlumnoResponse'
+        '400':
+          description: Parametro alumnoDni invalido o alumno inexistente
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
     post:
       tags:
         - BecaAlumno

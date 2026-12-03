@@ -36,6 +36,28 @@ public class DataInscripcion extends DataGenerico<Inscripcion> {
         }
     }
 
+    public List<Inscripcion> getByAlumno(Alumno alumno) {
+        if (alumno == null || alumno.getDni() == null) {
+            throw new IllegalArgumentException("El alumno debe contener un DNI valido.");
+        }
+
+        EntityManager em = EntityManagerUtil.getEntityManager();
+        try {
+            String jpql = "SELECT i FROM Inscripcion i " +
+                    "WHERE i.alumno.dni = :dni " +
+                    "ORDER BY i.fechaInscripcion DESC, i.id DESC";
+            return em.createQuery(jpql, Inscripcion.class)
+                    .setParameter("dni", alumno.getDni())
+                    .getResultList();
+        } catch (Exception e) {
+            throw new RuntimeException("Error al buscar las inscripciones por alumno: " + e.getMessage());
+        } finally {
+            if (em.isOpen()) {
+                em.close();
+            }
+        }
+    }
+
     /**
      * Genera a partir de un listado de Inscripciones todas las que se incluyen en el listado. La Inscripcion debe estar
      * construida.

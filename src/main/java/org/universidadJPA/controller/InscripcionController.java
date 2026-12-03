@@ -166,4 +166,17 @@ public class InscripcionController extends ControllerGenerico<Inscripcion, DataI
 
     }
 
+    public List<Inscripcion> getInscripcionesByAlumno(Alumno a) {
+        if (a == null || a.getDni() == null) {
+            throw new IllegalArgumentException("Debe indicar un alumno con DNI valido.");
+        }
+
+        Alumno alumnoExistente = alumnoDao.getById(a);
+        if (alumnoExistente == null) {
+            throw new IllegalArgumentException("No existe un alumno registrado con el DNI " + a.getDni());
+        }
+
+        return ((DataInscripcion) dao).getByAlumno(alumnoExistente);
+    }
+
 }

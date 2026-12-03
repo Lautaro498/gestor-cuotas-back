@@ -48,6 +48,10 @@ Content-Type: application/json
 ### Listar Inscripciones by Ciclo Lectivo
 GET {{baseUrl}}/inscripciones?cicloId=2
 
+### Listar Inscripciones por DNI de Alumno (InscripcionResponseDTO[])
+GET {{baseUrl}}/inscripciones?alumnoDni=41999654
+Accept: application/json
+
 ### MIGRAR INSCRIPCIONES
 POST {{baseUrl}}/inscripciones/migracion
 Content-Type: application/json
