@@ -1,5 +1,6 @@
 package org.universidadJPA.data;
 import jakarta.persistence.EntityManager;
+import org.universidadJPA.dto.PaginaDTO;
 import org.universidadJPA.entities.EntityInterface;
 
 import java.util.List;
@@ -117,6 +118,37 @@ public class DataGenerico<T extends EntityInterface> {
                 em.getTransaction().rollback();
             };
             throw new RuntimeException("Error al eliminar: " + e.getMessage());
+        } finally {
+            em.close();
+        }
+    }
+
+    // Debe redefinirse especialmente en los metodos que el orden no es por id
+    protected String getDefaultOrderBy() {
+        return "e.id ASC";
+    }
+
+    public PaginaDTO<T> getAllPaginado(int page, int size) {
+        EntityManager em = EntityManagerUtil.getEntityManager();
+        try {
+            String entidad = claseEntidad.getSimpleName();
+
+            Long total = em.createQuery("SELECT COUNT(e) FROM " + entidad + " e", Long.class)
+                    .getSingleResult();
+
+            if (total == 0) {
+                return new PaginaDTO<>(List.of(), page, size, 0);
+            }
+
+            String jpql = "SELECT e FROM " + entidad + " e ORDER BY " + getDefaultOrderBy();
+            List<T> items = em.createQuery(jpql, claseEntidad)
+                    .setFirstResult((page - 1) * size)
+                    .setMaxResults(size)
+                    .getResultList();
+
+            return new PaginaDTO<>(items, page, size, total);
+        } catch (Exception e) {
+            throw new RuntimeException("Error al listar paginado: " + e.getMessage());
         } finally {
             em.close();
         }

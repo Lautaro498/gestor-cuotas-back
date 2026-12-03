@@ -16,7 +16,7 @@ Content-Type: application/json
 
 {
   "inscripcion": {"id": 2 },
-  "mes": 4,
+  "mes": 7,
   "importeBase": 50000.00,
   "porcentajeDescuento": 0.00,
   "importe": 50000.00,
@@ -25,7 +25,7 @@ Content-Type: application/json
     "month": 12,
     "day": 10
   },
-  "codigoPago": "CUOTA-TEST-002",
+  "codigoPago": "CUOTA-TEST-007",
   "pagoCompleto": false
 }
 
