@@ -1,9 +1,12 @@
 package org.universidadJPA.data;
 import jakarta.persistence.EntityManager;
+import jakarta.persistence.TypedQuery;
+import org.universidadJPA.dto.PageRequest;
 import org.universidadJPA.dto.PaginaDTO;
 import org.universidadJPA.entities.EntityInterface;
 
 import java.util.List;
+import java.util.Map;
 
 public class DataGenerico<T extends EntityInterface> {
 
@@ -128,29 +131,77 @@ public class DataGenerico<T extends EntityInterface> {
         return "e.id ASC";
     }
 
-    public PaginaDTO<T> getAllPaginado(int page, int size) {
+    /**
+     * Ejecuta una consulta JPQL paginada sobre la entidad administrada por el DAO.
+     * Realiza primero un conteo total ({@code COUNT}) con los mismos filtros para calcular
+     * los metadatos de paginacion y, si existen resultados, recupera unicamente la porcion
+     * solicitada aplicando {@code OFFSET} y {@code LIMIT} en base de datos.
+     *
+     * <p><b>Convencion obligatoria:</b> Tanto {@code whereJpql} como {@code orderByJpql}
+     * deben referenciar a la entidad raiz utilizando el alias {@code e}
+     * (ej. {@code "e.activo = TRUE"}, {@code "e.apellido ASC"}).</p>
+     *
+     * @param whereJpql   Condicion JPQL sin la palabra clave {@code WHERE} (puede ser {@code null}
+     *                    o vacia para consultar sin filtros).
+     * @param orderByJpql Criterio de ordenamiento sin la palabra clave {@code ORDER BY}. Si es
+     *                    {@code null} o vacio, utiliza {@link #getDefaultOrderBy()}.
+     * @param params      Mapa de parametros nombrados ({@code nombre -> valor}) aplicados tanto
+     *                    a la consulta de conteo como a la de datos. Puede ser {@code null} o vacio.
+     * @param paginacion  Objeto {@link PageRequest} ya validado con el numero de pagina y el tamanio.
+     * @return {@link PaginaDTO} con los registros de la pagina solicitada y el total de elementos/paginas.
+     * @throws RuntimeException Si ocurre un error al construir o ejecutar las consultas en JPA.
+     */
+    protected PaginaDTO<T> ejecutarPaginado(
+            String whereJpql,
+            String orderByJpql,
+            Map<String, Object> params,
+            PageRequest paginacion
+    ) {
         EntityManager em = EntityManagerUtil.getEntityManager();
         try {
             String entidad = claseEntidad.getSimpleName();
+            String where = (whereJpql != null && !whereJpql.isBlank()) ? " WHERE " + whereJpql : "";
+            String order = (orderByJpql != null && !orderByJpql.isBlank()) ? orderByJpql : getDefaultOrderBy();
 
-            Long total = em.createQuery("SELECT COUNT(e) FROM " + entidad + " e", Long.class)
-                    .getSingleResult();
+            // 1. COUNT con los mismos filtros
+            TypedQuery<Long> countQuery = em.createQuery(
+                    "SELECT COUNT(e) FROM " + entidad + " e" + where,
+                    Long.class
+            );
+            // 2. SELECT con filtros y orden
+            TypedQuery<T> dataQuery = em.createQuery(
+                    "SELECT e FROM " + entidad + " e" + where + " ORDER BY " + order,
+                    claseEntidad
+            );
 
-            if (total == 0) {
-                return new PaginaDTO<>(List.of(), page, size, 0);
+            if (params != null) {
+                for (Map.Entry<String, Object> entry : params.entrySet()) {
+                    countQuery.setParameter(entry.getKey(), entry.getValue());
+                    dataQuery.setParameter(entry.getKey(), entry.getValue());
+                }
             }
 
-            String jpql = "SELECT e FROM " + entidad + " e ORDER BY " + getDefaultOrderBy();
-            List<T> items = em.createQuery(jpql, claseEntidad)
-                    .setFirstResult((page - 1) * size)
-                    .setMaxResults(size)
+            Long total = countQuery.getSingleResult();
+            if (total == 0) {
+                return new PaginaDTO<>(List.of(), paginacion.getPage(), paginacion.getSize(), 0);
+            }
+
+            List<T> items = dataQuery
+                    .setFirstResult(paginacion.getOffset())
+                    .setMaxResults(paginacion.getSize())
                     .getResultList();
 
-            return new PaginaDTO<>(items, page, size, total);
+            return new PaginaDTO<>(items, paginacion.getPage(), paginacion.getSize(), total);
         } catch (Exception e) {
-            throw new RuntimeException("Error al listar paginado: " + e.getMessage());
+            throw new RuntimeException("Error al consultar paginado en " + claseEntidad.getSimpleName() + ": " + e.getMessage(), e);
         } finally {
             em.close();
         }
     }
+
+    public PaginaDTO<T> getAllPaginado(PageRequest paginacion) {
+        return ejecutarPaginado("", getDefaultOrderBy(), Map.of(), paginacion);
+    }
+
+
 }

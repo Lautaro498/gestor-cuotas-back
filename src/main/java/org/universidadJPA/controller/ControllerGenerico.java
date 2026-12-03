@@ -1,6 +1,8 @@
 package org.universidadJPA.controller;
 
 import org.universidadJPA.data.DataGenerico;
+import org.universidadJPA.dto.PageRequest;
+import org.universidadJPA.dto.PaginaDTO;
 import org.universidadJPA.entities.EntityInterface;
 
 import java.util.List;
@@ -9,6 +11,8 @@ public class ControllerGenerico<T extends EntityInterface, D extends  DataGeneri
 
     // Protected permite que AlumnoControllerImpl use este mismo DAO
     protected DataGenerico<T> dao;
+    private static final int MAX_PAGE_SIZE = 100;
+
 
 
 
@@ -47,5 +51,9 @@ public class ControllerGenerico<T extends EntityInterface, D extends  DataGeneri
 
     public T update(T entidad) throws Exception {
         return dao.update(entidad);
+    }
+
+    public PaginaDTO<T> getAllPaginado(int page, int size) {
+        return dao.getAllPaginado(new PageRequest(page,size));
     }
 }

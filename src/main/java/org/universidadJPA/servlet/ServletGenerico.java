@@ -6,6 +6,8 @@ import jakarta.servlet.http.HttpServlet;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import org.universidadJPA.controller.ControllerGenerico;
+import org.universidadJPA.dto.PageRequest;
+import org.universidadJPA.dto.PaginaDTO;
 import org.universidadJPA.entities.EntityInterface;
 import org.universidadJPA.servlet.LocalDateAdapterUtil;
 
@@ -48,6 +50,32 @@ public abstract class ServletGenerico<T extends EntityInterface, C extends Contr
                 .toList();
     }
 
+    // Helpers reutilizables en ServletGenerico.java (te sirven tambien en servlets con filtros)
+    protected boolean tienePaginacion(HttpServletRequest req) {
+        return req.getParameter("page") != null || req.getParameter("size") != null;
+    }
+
+    protected int parseParamInt(HttpServletRequest req, String nombre, int valorPorDefecto) {
+        String valor = req.getParameter(nombre);
+        if (valor == null || valor.isBlank()) {
+            return valorPorDefecto;
+        }
+        try {
+            return Integer.parseInt(valor.trim());
+        } catch (NumberFormatException e) {
+            throw new IllegalArgumentException("El parametro '" + nombre + "' debe ser un numero entero valido.");
+        }
+    }
+
+    protected PageRequest extraerPaginacion(HttpServletRequest req) {
+        if (req.getParameter("page") == null && req.getParameter("size") == null) {
+            return null;
+        }
+        int page = parseParamInt(req, "page", PageRequest.DEFAULT_PAGE);
+        int size = parseParamInt(req, "size", PageRequest.DEFAULT_SIZE);
+        return new PageRequest(page, size);
+    }
+
 
     // ==========================================
     // GET: Diferenciar ALL de ONE
@@ -62,7 +90,14 @@ public abstract class ServletGenerico<T extends EntityInterface, C extends Contr
         try {
             if (pathInfo == null || pathInfo.equals("/")) {
                 // ESCENARIO 1: GET ALL (/api/alumnos)
-                resp.getWriter().print(gson.toJson(toResponseList(controller.getAll())));
+                if (tienePaginacion(req)) {
+                    int page = parseParamInt(req, "page", 1);
+                    int size = parseParamInt(req, "size", 20);
+                    PaginaDTO<?> pagina = controller.getAllPaginado(page, size).map(this::toResponse);
+                    resp.getWriter().print(gson.toJson(pagina));
+                } else {
+                    resp.getWriter().print(gson.toJson(toResponseList(controller.getAll())));
+                }
             } else {
                 // ESCENARIO 2: GET ONE (/api/alumnos/123)
                 // pathInfo trae "/123", el substring(1) quita la barra para que quede "123"

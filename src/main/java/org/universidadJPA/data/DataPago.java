@@ -18,6 +18,11 @@ public class DataPago extends DataGenerico<Pago> {
         daoCuota = new DataCuota();
     }
 
+    @Override
+    protected String getDefaultOrderBy() {
+        return "e.fecha DESC, e.id DESC";
+    }
+
     public BigDecimal getTotalPagadoPorCuota(Cuota cuota) {
         EntityManager em = EntityManagerUtil.getEntityManager();
         try {

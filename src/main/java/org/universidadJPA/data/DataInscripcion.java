@@ -3,6 +3,8 @@ package org.universidadJPA.data;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceException;
 import jakarta.persistence.TypedQuery;
+import org.universidadJPA.dto.PageRequest;
+import org.universidadJPA.dto.PaginaDTO;
 import org.universidadJPA.entities.Alumno;
 import org.universidadJPA.entities.CicloLectivo;
 import org.universidadJPA.entities.Cuota;
@@ -10,11 +12,17 @@ import org.universidadJPA.entities.Inscripcion;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 
 public class DataInscripcion extends DataGenerico<Inscripcion> {
 
     public DataInscripcion() {
         super(Inscripcion.class);
+    }
+
+    @Override
+    protected String getDefaultOrderBy() {
+        return "e.apellido ASC, e.nombre ASC, e.dni ASC";
     }
 
     public List<Inscripcion> getByCicloLectivo (CicloLectivo cl) {
@@ -34,6 +42,18 @@ public class DataInscripcion extends DataGenerico<Inscripcion> {
         } finally {
             em.close();
         }
+    }
+
+    public PaginaDTO<Inscripcion> getByCicloLectivoPaginado(CicloLectivo cl, PageRequest paginacion) {
+        if (cl == null || cl.getId() == null) {
+            throw new IllegalArgumentException("El cicloLectivo debe tener ID.");
+        }
+        return ejecutarPaginado(
+                "e.cicloLectivo.id = :cicloId AND e.activo = TRUE",
+                "e.alumno.apellido ASC, e.alumno.nombre ASC",
+                Map.of("cicloId", cl.getId()),
+                paginacion
+        );
     }
 
     public List<Inscripcion> getByAlumno(Alumno alumno) {
@@ -255,4 +275,6 @@ public class DataInscripcion extends DataGenerico<Inscripcion> {
             }
         }
     }
+
+
 }

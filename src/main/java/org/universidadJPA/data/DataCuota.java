@@ -3,16 +3,25 @@ package org.universidadJPA.data;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.EntityTransaction;
 import jakarta.persistence.PersistenceException;
+import org.universidadJPA.dto.PageRequest;
+import org.universidadJPA.dto.PaginaDTO;
 import org.universidadJPA.entities.*;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.List;
+import java.util.Map;
 
 public class DataCuota extends DataGenerico<Cuota>{
 
     public DataCuota() {
         super(Cuota.class);
+    }
+
+    //TODO Verficiar para que se ordene por mes, año e id
+    @Override
+    protected String getDefaultOrderBy() {
+        return "e.mes DESC, e.id DESC";
     }
 
     /**
@@ -82,6 +91,15 @@ public class DataCuota extends DataGenerico<Cuota>{
         } finally {
             em.close();
         }
+    }
+
+    public PaginaDTO<Cuota> getByAlumnoPaginado(Alumno a, PageRequest paginacion) {
+        return ejecutarPaginado(
+                "e.inscripcion.alumno.dni = :dni",
+                "e.vencimiento ASC",
+                Map.of("dni", a.getDni()),
+                paginacion
+        );
     }
 
 

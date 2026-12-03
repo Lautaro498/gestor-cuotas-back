@@ -2,9 +2,12 @@ package org.universidadJPA.data;
 
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.TypedQuery;
+import org.universidadJPA.dto.PageRequest;
+import org.universidadJPA.dto.PaginaDTO;
 import org.universidadJPA.entities.Alumno;
 
 import java.util.List;
+import java.util.Map;
 
 public class DataAlumno extends DataGenerico<Alumno>{
 
@@ -27,6 +30,15 @@ public class DataAlumno extends DataGenerico<Alumno>{
         finally {
             em.close();
         }
+    }
+
+    public PaginaDTO<Alumno> getByApellidoPaginado(Alumno a, PageRequest paginacion) {
+        return ejecutarPaginado(
+                "LOWER(e.apellido) LIKE :apellido",
+                getDefaultOrderBy(),
+                Map.of("apellido", "%" + a.getApellido().toLowerCase() + "%"),
+                paginacion
+        );
     }
 
 

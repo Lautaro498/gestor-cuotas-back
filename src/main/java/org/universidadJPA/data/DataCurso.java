@@ -7,4 +7,6 @@ public class DataCurso extends DataGenerico<Curso>{
     public DataCurso() {
         super(Curso.class);
     }
+
+
 }
