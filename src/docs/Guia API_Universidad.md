@@ -1,0 +1,387 @@
+# Guía de Integración API REST — UniversidadJPA (Frontend Angular)
+
+Este documento describe el contrato completo de la API backend (**UniversidadJPA**) para consumirla desde **Angular (`HttpClient`)**. Incluye URL base, convenciones obligatorias, interfaces TypeScript y detalle de cada endpoint.
+
+---
+
+## 1. Configuración y Convenciones Críticas
+
+* **Base URL (desarrollo local):** `http://localhost:8080/universidad`
+* **Content-Type:** Todas las peticiones con cuerpo deben enviar `Content-Type: application/json` (UTF-8).
+* **Formato de fechas (`LocalDate`):** Usar siempre strings ISO **`"YYYY-MM-DD"`** (ejemplo: `"2026-11-25"`). El backend siempre responde en este formato.
+* **Omisión de campos `null` en respuestas:** Gson omite del JSON cualquier atributo cuyo valor sea `null` (por ejemplo `fechaHasta` en una beca sin vencimiento, `becaAlumnoId` en una cuota sin beca, `pagos` en una cuota sin pagos realizados o `cantidadAlumnos` inmediatamente tras un `POST`). Por eso en TypeScript esos campos se tipan como opcionales (`?`).
+* **Formato de errores:** Ante errores de validación (`400`), recurso no encontrado (`404`) o error interno (`500`), el backend responde:
+  ```json
+  { "error": "Mensaje descriptivo del error" }
+  ```
+* **Operaciones `DELETE` (¡MUY IMPORTANTE!):** El backend **no** recibe el ID por URL en los `DELETE`, sino en el **body JSON**. En Angular se debe usar `{ body: ... }`:
+  ```typescript
+  // Para la mayoría de las entidades
+  this.http.delete<MensajeResponse>(`${this.apiUrl}/api/cursos`, { body: { id } });
+
+  // Para Alumnos (su clave primaria es dni)
+  this.http.delete<MensajeResponse>(`${this.apiUrl}/api/alumnos`, { body: { dni } });
+  ```
+* **Relaciones en `POST` / `PUT` vs. respuestas DTO planas (¡MUY IMPORTANTE!):**
+  * Las entidades raíz (`Alumno`, `AnioLectivo`, `Curso`, `Beca`) se serializan de forma directa.
+  * Las entidades con relaciones (`CicloLectivo`, `Inscripcion`, `BecaAlumno`, `Cuota`, `Pago`) **responden siempre con DTOs planos** (`*Response`, con IDs y campos derivados/calculados en lugar de árboles anidados).
+  * Sin embargo, el **contrato de entrada de `POST` y `PUT` genéricos** sigue esperando objetos referencia (`{ "id": 1 }` o `{ "dni": 42150321 }`). En Angular **no** se debe enviar directamente el objeto recibido de un `GET` hacia un `PUT`, sino mapearlo a su interfaz `*UpdateRequest`.
+  * En los endpoints de negocio con DTO propio (`/api/cuotas/generar`, `/api/inscripciones/migracion`), la entrada usa IDs planos.
+
+---
+
+## 2. Interfaces TypeScript (Modelos y DTOs)
+
+```typescript
+// --- Utilitarios ---
+export interface IdRef {
+  id: number;
+}
+
+export interface AlumnoRef {
+  dni: number;
+}
+
+export interface ErrorResponse {
+  error: string;
+}
+
+export interface MensajeResponse {
+  mensaje: string;
+}
+
+// --- Alumnos ---
+export interface Alumno {
+  dni: number;
+  nombre: string;
+  apellido: string;
+  fechaNacimiento?: string; // "YYYY-MM-DD"
+  direccion?: string;
+  telefono?: string;
+  email?: string;
+}
+
+// --- Años Lectivos ---
+export interface AnioLectivoRequest {
+  anio: number;
+  fechaInicio: string; // "YYYY-MM-DD"
+  fechaFin: string;    // "YYYY-MM-DD"
+}
+
+export interface AnioLectivo extends AnioLectivoRequest {
+  id: number;
+}
+
+// --- Cursos ---
+export interface CursoRequest {
+  nivel: number;
+  division: number;
+}
+
+export interface Curso extends CursoRequest {
+  id: number;
+}
+
+// --- Ciclos Lectivos ---
+export interface CicloLectivoRequest {
+  anioLectivo: IdRef;
+  curso: IdRef;
+  salon?: number;
+  preceptor?: string;
+}
+
+export interface CicloLectivoUpdateRequest extends CicloLectivoRequest {
+  id: number;
+}
+
+export interface CicloLectivoResponse {
+  id: number;
+  anioLectivoId: number;
+  anio?: number;
+  cursoId: number;
+  nivel?: number;
+  division?: number;
+  salon?: number;
+  cantidadAlumnos?: number; // Solo lectura (@Formula en BD; omitido en POST inmediato)
+  preceptor?: string;
+}
+
+// --- Inscripciones ---
+export interface InscripcionRequest {
+  alumno: AlumnoRef;
+  cicloLectivo: IdRef;
+}
+
+export interface InscripcionUpdateRequest {
+  id: number;
+  alumno: AlumnoRef;
+  cicloLectivo: IdRef;
+  fechaInscripcion?: string; // "YYYY-MM-DD"
+  activo?: boolean;
+}
+
+export interface InscripcionResponse {
+  id: number;
+  alumnoDni: number;
+  cicloLectivoId: number;
+  fechaInscripcion: string; // "YYYY-MM-DD"
+  activo: boolean;
+}
+
+export interface InscripcionItemDTO {
+  id: number;
+  fechaInscripcion: string;
+  activo: boolean;
+  dni: number;
+  nombre: string;
+  apellido: string;
+}
+
+export interface InscripcionesPorCicloDTO {
+  cicloLectivo: CicloLectivoResponse;
+  inscripciones: InscripcionItemDTO[];
+}
+
+export interface MigrarCicloLectivoDTO {
+  cicloAnteriorId: number;
+  cicloNuevoId: number;
+  alumnosDniPasaron: number[];
+}
+
+// --- Becas y BecaAlumno ---
+export interface BecaRequest {
+  tipo: string;
+  descuento: number; // > 0 y <= 100
+  descripcion?: string;
+}
+
+export interface Beca extends BecaRequest {
+  id: number;
+}
+
+export interface BecaAlumnoRequest {
+  alumno: AlumnoRef;
+  beca: IdRef;
+  detalle?: string;
+  motivoAutorizado?: string;
+  nombreAutorizador?: string;
+  fechaDesde?: string;        // Si se omite o es pasada, el backend asigna hoy
+  fechaHasta?: string | null; // Opcional
+}
+
+export interface BecaAlumnoUpdateRequest extends BecaAlumnoRequest {
+  id: number;
+}
+
+export interface BecaAlumnoResponse {
+  id: number;
+  alumnoDni: number;
+  becaId: number;
+  becaTipo?: string;
+  becaDescuento?: number;
+  detalle?: string;
+  motivoAutorizado?: string;
+  nombreAutorizador?: string;
+  fechaDesde: string;
+  fechaHasta?: string; // Omitido si no tiene fecha de fin definida
+}
+
+// --- Pagos (Items y Respuestas) ---
+export interface PagoItemDTO {
+  id: number;
+  fecha: string;     // "YYYY-MM-DD"
+  formaPago: string;
+  importe: number;
+}
+
+export interface PagoRequest {
+  cuota: IdRef;
+  fecha?: string;    // Opcional (si se omite, el backend asigna hoy; no puede ser futura)
+  formaPago: string; // Ej: "EFECTIVO", "TRANSFERENCIA", "MERCADO_PAGO"
+  importe: number;   // > 0 y <= saldo pendiente
+}
+
+export interface PagoResponse {
+  id: number;
+  cuotaId: number;
+  fecha: string;
+  formaPago: string;
+  importe: number;
+  cuotaPagoCompleto?: boolean;  // Estado actual de cancelación de la cuota
+  cuotaSaldoPendiente?: number; // Saldo pendiente actual de la cuota
+}
+
+export interface PagosPorCuotaDTO {
+  cuotaId: number;
+  pagos: PagoItemDTO[];
+}
+
+// --- Cuotas ---
+export interface CuotaRequest {
+  inscripcion: IdRef;
+  mes: number;         // 1 a 12
+  importeBase: number; // > 0
+  vencimiento: string; // "YYYY-MM-DD" (>= hoy)
+  codigoPago?: string;
+}
+
+export interface CuotaUpdateRequest {
+  id: number;
+  inscripcion: IdRef;
+  becaAlumno?: IdRef | null;
+  mes: number;
+  importeBase: number;
+  porcentajeDescuento?: number;
+  importe: number;
+  vencimiento: string;
+  codigoPago?: string;
+  pagoCompleto?: boolean;
+}
+
+export interface CuotaResponse {
+  id: number;
+  inscripcionId: number;
+  alumnoDni?: number;
+  nombreAlumno?: string;
+  cicloLectivoId?: number;
+  becaAlumnoId?: number;       // Omitido si la cuota no tiene beca aplicada
+  mes: number;
+  importeBase: number;
+  porcentajeDescuento: number;
+  montoDescuento: number;      // Calculado: importeBase - importe
+  importe: number;             // Importe final con descuento aplicado
+  totalPagado: number;         // Calculado: suma de pagos imputados
+  saldoPendiente: number;      // Calculado: importe - totalPagado
+  vencimiento: string;         // "YYYY-MM-DD"
+  codigoPago?: string;
+  pagoCompleto: boolean;
+  pagos?: PagoItemDTO[];       // Presente si tiene pagos realizados (ordenados por fecha ASC)
+}
+
+export interface GenerarCuotasDTO {
+  cicloLectivoId: number;
+  mesDesde: number;    // 1 a 12
+  mesHasta: number;    // 1 a 12
+  importeBase: number; // > 0
+}
+```
+
+---
+
+## 3. Catálogo de Endpoints
+
+### 3.1. Alumnos (`/api/alumnos`)
+*Clave primaria manual: `dni`.*
+
+| Método | Ruta | Body / Query | Respuesta | Notas |
+| :--- | :--- | :--- | :--- | :--- |
+| `GET` | `/api/alumnos` | Query opcional: `?apellido=Fer` | `200` `Alumno[]` | Sin query devuelve todos; con `apellido` filtra parcialmente. |
+| `GET` | `/api/alumnos/{dni}` | — | `200` `Alumno` / `404` | Busca por DNI. |
+| `POST` | `/api/alumnos` | `Alumno` | `201` `Alumno` | Valida DNI único. |
+| `PUT` | `/api/alumnos` | `Alumno` | `200` `Alumno` | Actualiza por DNI. |
+| `DELETE` | `/api/alumnos` | `{ "dni": number }` | `200` `MensajeResponse` | Enviar DNI en el body. |
+
+---
+
+### 3.2. Años Lectivos (`/api/anioslectivos`)
+
+| Método | Ruta | Body | Respuesta | Notas |
+| :--- | :--- | :--- | :--- | :--- |
+| `GET` | `/api/anioslectivos` | — | `200` `AnioLectivo[]` | Lista todos los años lectivos. |
+| `GET` | `/api/anioslectivos/{id}` | — | `200` `AnioLectivo` / `404` | Obtiene por ID. |
+| `POST` | `/api/anioslectivos` | `AnioLectivoRequest` | `201` `AnioLectivo` | `fechaInicio` y `fechaFin` definen el rango válido de meses para cuotas. |
+| `PUT` | `/api/anioslectivos` | `AnioLectivo` | `200` `AnioLectivo` | El campo `anio` es inmutable en base de datos. |
+| `DELETE` | `/api/anioslectivos` | `{ "id": number }` | `200` `MensajeResponse` | Enviar ID en el body. |
+
+---
+
+### 3.3. Cursos (`/api/cursos`)
+
+| Método | Ruta | Body | Respuesta | Notas |
+| :--- | :--- | :--- | :--- | :--- |
+| `GET` | `/api/cursos` | — | `200` `Curso[]` | Lista todos los cursos. |
+| `GET` | `/api/cursos/{id}` | — | `200` `Curso` / `404` | Obtiene por ID. |
+| `POST` | `/api/cursos` | `CursoRequest` | `201` `Curso` | Par `(nivel, division)` único. |
+| `PUT` | `/api/cursos` | `Curso` | `200` `Curso` | Actualiza curso. |
+| `DELETE` | `/api/cursos` | `{ "id": number }` | `200` `MensajeResponse` | Enviar ID en el body. |
+
+---
+
+### 3.4. Ciclos Lectivos (`/api/ciclos`)
+
+| Método | Ruta | Body | Respuesta | Notas |
+| :--- | :--- | :--- | :--- | :--- |
+| `GET` | `/api/ciclos` | — | `200` `CicloLectivoResponse[]` | Plano: incluye `anioLectivoId`, `anio`, `cursoId`, `nivel`, `division` y `cantidadAlumnos`. |
+| `GET` | `/api/ciclos/{id}` | — | `200` `CicloLectivoResponse` / `404` | Obtiene por ID. |
+| `POST` | `/api/ciclos` | `CicloLectivoRequest` | `201` `CicloLectivoResponse` | Par `(anioLectivo, curso)` único. |
+| `PUT` | `/api/ciclos` | `CicloLectivoUpdateRequest` | `200` `CicloLectivoResponse` | Enviar `anioLectivo: { id }` y `curso: { id }` junto con el `id` del ciclo. |
+| `DELETE` | `/api/ciclos` | `{ "id": number }` | `200` `MensajeResponse` | Enviar ID en el body. |
+
+---
+
+### 3.5. Inscripciones (`/api/inscripciones`)
+
+| Método | Ruta | Body / Query | Respuesta | Notas |
+| :--- | :--- | :--- | :--- | :--- |
+| `GET` | `/api/inscripciones` | — | `200` `InscripcionResponse[]` | Lista todas las inscripciones en formato plano (`alumnoDni`, `cicloLectivoId`). |
+| `GET` | `/api/inscripciones?cicloId={id}` | Query `cicloId` | `200` `InscripcionesPorCicloDTO` | Devuelve `cicloLectivo` (`CicloLectivoResponse`) + arreglo liviano de alumnos inscriptos activos. |
+| `GET` | `/api/inscripciones/{id}` | — | `200` `InscripcionResponse` / `404` | Obtiene por ID. |
+| `POST` | `/api/inscripciones` | `InscripcionRequest` | `201` `InscripcionResponse` | Asigna `activo = true` y `fechaInscripcion = hoy`. |
+| `POST` | `/api/inscripciones/migracion` | `MigrarCicloLectivoDTO` | `201` `InscripcionResponse[]` | **Migración masiva transaccional** (ver detalle abajo). |
+| `PUT` | `/api/inscripciones` | `InscripcionUpdateRequest` | `200` `InscripcionResponse` | Útil para dar de baja (`activo: false`). |
+| `DELETE` | `/api/inscripciones` | `{ "id": number }` | `200` `MensajeResponse` | Enviar ID en el body. |
+
+#### Reglas de `POST /api/inscripciones/migracion`
+* `cicloAnteriorId` y `cicloNuevoId` deben existir y ser distintos.
+* El ciclo anterior debe haber finalizado (`anioLectivo.fechaFin <= hoy`).
+* Todos los DNIs en `alumnosDniPasaron` deben tener inscripción `activo = true` en `cicloAnteriorId`.
+* En una única transacción: da de baja (`activo = false`) las inscripciones de esos alumnos en el ciclo anterior y crea las nuevas (`activo = true`, `fechaInscripcion = hoy`) en el ciclo nuevo.
+
+---
+
+### 3.6. Becas (`/api/becas`) y Asignaciones (`/api/becaalumno`)
+
+| Método | Ruta | Body | Respuesta | Notas |
+| :--- | :--- | :--- | :--- | :--- |
+| `GET` | `/api/becas` | — | `200` `Beca[]` | Catálogo de becas. |
+| `GET` | `/api/becas/{id}` | — | `200` `Beca` / `404` | Obtiene por ID. |
+| `POST` | `/api/becas` | `BecaRequest` | `201` `Beca` | `descuento` debe estar en `(0, 100]`. |
+| `PUT` | `/api/becas` | `Beca` | `200` `Beca` | Actualiza beca. |
+| `DELETE` | `/api/becas` | `{ "id": number }` | `200` `MensajeResponse` | Enviar ID en el body. |
+| `GET` | `/api/becaalumno` | — | `200` `BecaAlumnoResponse[]` | Plano: incluye `alumnoDni`, `becaId`, `becaTipo` y `becaDescuento`. |
+| `GET` | `/api/becaalumno/{id}` | — | `200` `BecaAlumnoResponse` / `404` | Obtiene por ID. |
+| `POST` | `/api/becaalumno` | `BecaAlumnoRequest` | `201` `BecaAlumnoResponse` | Impide superposición de becas activas en el rango de fechas. |
+| `PUT` | `/api/becaalumno` | `BecaAlumnoUpdateRequest` | `200` `BecaAlumnoResponse` | Útil para establecer `fechaHasta`. |
+| `DELETE` | `/api/becaalumno` | `{ "id": number }` | `200` `MensajeResponse` | Enviar ID en el body. |
+
+---
+
+### 3.7. Cuotas (`/api/cuotas`)
+
+| Método | Ruta | Body / Query | Respuesta | Notas |
+| :--- | :--- | :--- | :--- | :--- |
+| `GET` | `/api/cuotas` | — | `200` `CuotaResponse[]` | Lista completa de cuotas con métricas calculadas (`montoDescuento`, `totalPagado`, `saldoPendiente`) y arreglo `pagos` si existen. |
+| `GET` | `/api/cuotas?alumnoDni={dni}` | Query `alumnoDni` | `200` `CuotaResponse[]` | Cuotas de un alumno ordenadas por `vencimiento` ascendente. |
+| `GET` | `/api/cuotas/{id}` | — | `200` `CuotaResponse` / `404` | Obtiene por ID. |
+| `POST` | `/api/cuotas` | `CuotaRequest` | `201` `CuotaResponse` | Calcula automáticamente beca vigente e importe final. |
+| `POST` | `/api/cuotas/generar` | `GenerarCuotasDTO` | `201` `CuotaResponse[]` | **Generación masiva transaccional** (unificada con `CuotaResponse`, ver detalle abajo). |
+| `PUT` | `/api/cuotas` | `CuotaUpdateRequest` | `200` `CuotaResponse` | Actualiza cuota. |
+| `DELETE` | `/api/cuotas` | `{ "id": number }` | `200` `MensajeResponse` | Enviar ID en el body. |
+
+#### Reglas de `POST /api/cuotas/generar`
+* Valida `1 <= mesDesde <= mesHasta <= 12` y que el rango no exceda `fechaInicio..fechaFin` del `AnioLectivo`.
+* Genera cuotas para todas las inscripciones activas del `cicloLectivoId`, con vencimiento el **día 25** de cada mes y código `{dni}-{mes}-{anio}`.
+* Aplica automáticamente la beca vigente de cada alumno a la fecha de vencimiento.
+* Es atómico: si ya existe alguna cuota para alguno de los alumnos en ese rango, hace rollback completo y devuelve `400`.
+
+---
+
+### 3.8. Pagos (`/api/pagos`)
+*Los pagos son **inmutables**: `PUT` y `DELETE` están bloqueados y devuelven `400`.*
+
+| Método | Ruta | Body / Query | Respuesta | Notas |
+| :--- | :--- | :--- | :--- | :--- |
+| `GET` | `/api/pagos` | — | `200` `PagoResponse[]` | Lista todos los pagos en formato plano (`cuotaId`, `cuotaPagoCompleto`, `cuotaSaldoPendiente`). |
+| `GET` | `/api/pagos?cuotaId={id}` | Query `cuotaId` | `200` `PagosPorCuotaDTO` | Pagos de una cuota ordenados por fecha ascendente. |
+| `GET` | `/api/pagos/{id}` | — | `200` `PagoResponse` / `404` | Obtiene por ID. |
+| `POST` | `/api/pagos` | `PagoRequest` | `201` `PagoResponse` | Valida saldo pendiente; devuelve `cuotaPagoCompleto` y `cuotaSaldoPendiente` actualizados en el acto. |
