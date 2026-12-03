@@ -3,11 +3,9 @@ package org.universidadJPA.servlet;
 import jakarta.servlet.annotation.WebServlet;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
-import org.universidadJPA.controller.ControllerGenerico;
-import org.universidadJPA.controller.CuotaController;
 import org.universidadJPA.controller.PagoController;
-import org.universidadJPA.data.DataPago;
 import org.universidadJPA.dto.PagoItemDTO;
+import org.universidadJPA.dto.PagoResponseDTO;
 import org.universidadJPA.dto.PagosPorCuotaDTO;
 import org.universidadJPA.entities.*;
 
@@ -21,6 +19,11 @@ public class PagoServlet extends ServletGenerico<Pago, PagoController> {
     public PagoServlet() {
         super(new PagoController(),
                 Pago.class);
+    }
+
+    @Override
+    protected Object toResponse(Pago entidad) {
+        return entidad != null ? new PagoResponseDTO(entidad) : null;
     }
 
     @Override

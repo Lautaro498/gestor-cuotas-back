@@ -41,11 +41,11 @@ public class Curso implements EntityInterface{
 		this.id = id;
 	}
 	
-	public int getDivision() {
+	public Integer getDivision() {
 		return division;
 	}
 	
-	public int getNivel() {
+	public Integer getNivel() {
 		return nivel;
 	}
 	

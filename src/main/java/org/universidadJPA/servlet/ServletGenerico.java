@@ -11,6 +11,8 @@ import org.universidadJPA.servlet.LocalDateAdapterUtil;
 
 import java.io.IOException;
 import java.time.LocalDate;
+import java.util.Collections;
+import java.util.List;
 
 // T = Entidad (Ej. Alumno) | C = Controller Específico
 public abstract class ServletGenerico<T extends EntityInterface, C extends ControllerGenerico<T, ?>> extends HttpServlet {
@@ -30,6 +32,22 @@ public abstract class ServletGenerico<T extends EntityInterface, C extends Contr
                 .create(); // Puedes configurar el parser de fechas de Gson aquí si usas LocalDate
     }
 
+    // ==========================================
+    // HOOKS DE SERIALIZACIÓN DE SALIDA (Por defecto devuelven la entidad directa)
+    // ==========================================
+    protected Object toResponse(T entidad) {
+        return entidad;
+    }
+
+    protected List<?> toResponseList(List<T> entidades) {
+        if (entidades == null) {
+            return Collections.emptyList();
+        }
+        return entidades.stream()
+                .map(this::toResponse)
+                .toList();
+    }
+
 
     // ==========================================
     // GET: Diferenciar ALL de ONE
@@ -44,7 +62,7 @@ public abstract class ServletGenerico<T extends EntityInterface, C extends Contr
         try {
             if (pathInfo == null || pathInfo.equals("/")) {
                 // ESCENARIO 1: GET ALL (/api/alumnos)
-                resp.getWriter().print(gson.toJson(controller.getAll()));
+                resp.getWriter().print(gson.toJson(toResponseList(controller.getAll())));
             } else {
                 // ESCENARIO 2: GET ONE (/api/alumnos/123)
                 // pathInfo trae "/123", el substring(1) quita la barra para que quede "123"
@@ -60,7 +78,7 @@ public abstract class ServletGenerico<T extends EntityInterface, C extends Contr
                 T encontrado = controller.findOne(entidadFiltro);
 
                 if (encontrado != null) {
-                    resp.getWriter().print(gson.toJson(encontrado));
+                    resp.getWriter().print(gson.toJson(toResponse(encontrado)));
                 } else {
                     resp.setStatus(HttpServletResponse.SC_NOT_FOUND); // 404
                     resp.getWriter().print("{\"error\": \"Registro no encontrado\"}");
@@ -88,7 +106,7 @@ public abstract class ServletGenerico<T extends EntityInterface, C extends Contr
             T guardado = controller.add(nuevo);
 
             resp.setStatus(HttpServletResponse.SC_CREATED); // 201 Created
-            resp.getWriter().print(gson.toJson(guardado));
+            resp.getWriter().print(gson.toJson(toResponse(guardado)));
         } catch (Exception e) {
             resp.setStatus(HttpServletResponse.SC_BAD_REQUEST); // 400 Bad Request
             resp.getWriter().print("{\"error\": \"" + e.getMessage() + "\"}");
@@ -111,7 +129,7 @@ public abstract class ServletGenerico<T extends EntityInterface, C extends Contr
             T actualizado = controller.update(entidadModificada);
 
             resp.setStatus(HttpServletResponse.SC_OK); // 200 OK
-            resp.getWriter().print(gson.toJson(actualizado));
+            resp.getWriter().print(gson.toJson(toResponse(actualizado)));
         } catch (Exception e) {
             resp.setStatus(HttpServletResponse.SC_BAD_REQUEST);
             resp.getWriter().print("{\"error\": \"" + e.getMessage() + "\"}");

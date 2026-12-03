@@ -43,7 +43,7 @@ public class AnioLectivo implements EntityInterface{
 
 
 
-	public int getAnio() {
+	public Integer getAnio() {
 		return anio;
 	}
 

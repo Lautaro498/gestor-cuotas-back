@@ -10,7 +10,7 @@ import java.util.List;
 public class InscripcionesPorCicloDTO {
 
     @Expose
-    private CicloLectivo cicloLectivo;
+    private CicloLectivoResponseDTO cicloLectivo;
 
     @Expose
     private List<InscripcionItemDTO> inscripciones;
@@ -20,17 +20,17 @@ public class InscripcionesPorCicloDTO {
     }
 
     public InscripcionesPorCicloDTO(CicloLectivo cicloLectivo, List<Inscripcion> inscripciones) {
-        this.cicloLectivo = cicloLectivo;
+        this.cicloLectivo = (cicloLectivo != null) ? new CicloLectivoResponseDTO(cicloLectivo) : null;
         this.inscripciones = (inscripciones != null)
                 ? inscripciones.stream().map(InscripcionItemDTO::new).toList()
                 : new ArrayList<>();
     }
 
-    public CicloLectivo getCicloLectivo() {
+    public CicloLectivoResponseDTO getCicloLectivo() {
         return cicloLectivo;
     }
 
-    public void setCicloLectivo(CicloLectivo cicloLectivo) {
+    public void setCicloLectivo(CicloLectivoResponseDTO cicloLectivo) {
         this.cicloLectivo = cicloLectivo;
     }
 

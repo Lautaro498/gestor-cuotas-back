@@ -41,10 +41,10 @@ public class Alumno implements EntityInterface{
     private String email;
 
 
-    @OneToMany(mappedBy = "alumno", cascade = CascadeType.ALL, orphanRemoval = true)
+    @OneToMany(mappedBy = "alumno")
     private Set<Inscripcion> inscripciones = new HashSet<>();
 
-    @OneToMany(mappedBy = "alumno", cascade = CascadeType.ALL, orphanRemoval = true)
+    @OneToMany(mappedBy = "alumno")
     private Set<BecaAlumno> becasAsignadas = new HashSet<>();
 
     public Alumno() {

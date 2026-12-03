@@ -3,10 +3,7 @@ package org.universidadJPA.data;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.EntityTransaction;
 import jakarta.persistence.PersistenceException;
-import org.universidadJPA.entities.AppException;
-import org.universidadJPA.entities.Cuota;
-import org.universidadJPA.entities.Inscripcion;
-import org.universidadJPA.entities.Pago;
+import org.universidadJPA.entities.*;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
@@ -63,6 +60,27 @@ public class DataCuota extends DataGenerico<Cuota>{
             if (em.isOpen()) {
                 em.close();
             }
+        }
+    }
+
+    public List<Cuota> getByAlumno(Alumno alumno) {
+        if (alumno == null || alumno.getDni() == null) {
+            throw new IllegalArgumentException("El alumno debe contener un DNI valido.");
+        }
+
+        EntityManager em = EntityManagerUtil.getEntityManager();
+        try {
+            String jpql = "SELECT c FROM Cuota c " +
+                    "WHERE c.inscripcion.alumno.dni = :dni " +
+                    "ORDER BY c.vencimiento ASC";
+
+            return em.createQuery(jpql, Cuota.class)
+                    .setParameter("dni", alumno.getDni())
+                    .getResultList();
+        } catch (Exception e) {
+            throw new RuntimeException("Error al listar cuotas por alumno: " + e.getMessage());
+        } finally {
+            em.close();
         }
     }
 

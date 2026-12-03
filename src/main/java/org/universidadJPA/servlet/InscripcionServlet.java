@@ -4,10 +4,8 @@ import jakarta.servlet.annotation.WebServlet;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import org.universidadJPA.controller.CicloLectivoController;
-import org.universidadJPA.controller.ControllerGenerico;
 import org.universidadJPA.controller.InscripcionController;
-import org.universidadJPA.data.DataGenerico;
-import org.universidadJPA.data.DataInscripcion;
+import org.universidadJPA.dto.InscripcionResponseDTO;
 import org.universidadJPA.dto.InscripcionesPorCicloDTO;
 import org.universidadJPA.dto.MigrarCicloLectivoDTO;
 import org.universidadJPA.entities.Alumno;
@@ -29,6 +27,11 @@ public class InscripcionServlet extends ServletGenerico<Inscripcion, Inscripcion
                 Inscripcion.class
         );
         cicloLectivoController = new CicloLectivoController();
+    }
+
+    @Override
+    protected Object toResponse(Inscripcion entidad) {
+        return entidad != null ? new InscripcionResponseDTO(entidad) : null;
     }
 
     @Override
@@ -66,7 +69,7 @@ public class InscripcionServlet extends ServletGenerico<Inscripcion, Inscripcion
                 List<Inscripcion> nuevasInscripciones = controller.migrarAlumnos(clAnterior, clNuevo, alumnosLista);
 
                 resp.setStatus(HttpServletResponse.SC_CREATED);
-                resp.getWriter().print(gson.toJson(nuevasInscripciones));
+                resp.getWriter().print(gson.toJson(toResponseList(nuevasInscripciones)));
             } catch (Exception e) {
                 resp.setStatus(HttpServletResponse.SC_BAD_REQUEST);
                 String mensaje = (e.getMessage() != null) ? e.getMessage().replace("\"", "'") : "Error en la solicitud";

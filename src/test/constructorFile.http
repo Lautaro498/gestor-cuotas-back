@@ -58,7 +58,27 @@ Content-Type: application/json
 {
 "dni": 40123456,
 "nombre": "Lautaro",
-"apellido": "Brancatti"
+"apellido": "Brancatti",
+"fechaNacimiento":  "2000-10-10",
+"direccion":  "Los Angeles",
+"telefono":  "3416060606",
+"email": "tam.cruce@email.com"
+
+}
+
+###4. Crear Alumnos (Independientes de los ciclos)
+POST {{baseUrl}}/alumnos
+Content-Type: application/json
+
+{
+  "dni": 40101998,
+  "nombre": "Tam",
+  "apellido": "Cruce",
+  "fechaNacimiento":  "2000-10-10",
+  "direccion":  "Los Angeles",
+  "telefono":  "3416060606",
+  "email": "tam.cruce@email.com"
+
 }
 
 ###
@@ -68,7 +88,12 @@ Content-Type: application/json
 {
 "dni": 41987654,
 "nombre": "Ada",
-"apellido": "Lovelace"
+"apellido": "Lovelace",
+"fechaNacimiento":  "2000-10-10",
+"direccion":  "Los Angeles",
+"telefono":  "3416060606",
+"email": "tam.cruce@email.com"
+
 }
 
 ###
@@ -78,7 +103,12 @@ Content-Type: application/json
 {
   "dni": 41999654,
   "nombre": "Eva",
-  "apellido": "Peters"
+  "apellido": "Peters",
+  "fechaNacimiento":  "2000-10-10",
+  "direccion":  "Los Angeles",
+  "telefono":  "3416060606",
+  "email": "tam.cruce@email.com"
+
 }
 
 ###5. Crear Inscripciones (Matricular a los alumnos en el ciclo)

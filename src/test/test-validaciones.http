@@ -95,3 +95,11 @@ Content-Type: application/json
 ### [TEST 10] Pago - Consultar DTO agrupado por cuota
 GET {{baseUrl}}/pagos?cuotaId=1
 Accept: application/json
+
+### [TEST 11] BecaAlumno - Verificar BecaAlumnoResponseDTO plano (alumnoDni, becaId, becaTipo, becaDescuento)
+GET {{baseUrl}}/becaalumno
+Accept: application/json
+
+### [TEST 12] Inscripciones - Verificar InscripcionResponseDTO plano (alumnoDni, cicloLectivoId)
+GET {{baseUrl}}/inscripciones
+Accept: application/json

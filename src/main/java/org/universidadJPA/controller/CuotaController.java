@@ -81,7 +81,18 @@ public class CuotaController extends ControllerGenerico<Cuota, DataCuota>{
     }
 
 
+    public List<Cuota> getCuotasByAlumno(Alumno a) {
+        if (a == null || a.getDni() == null) {
+            throw new IllegalArgumentException("Debe indicar un alumno con DNI valido.");
+        }
 
+        Alumno alumnoExistente = alumnoDao.getById(a);
+        if (alumnoExistente == null) {
+            throw new IllegalArgumentException("No existe un alumno registrado con el DNI " + a.getDni());
+        }
+
+        return ((DataCuota) dao).getByAlumno(alumnoExistente);
+    }
 
 
 

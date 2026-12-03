@@ -1,0 +1,111 @@
+package org.universidadJPA.dto;
+
+import com.google.gson.annotations.Expose;
+import org.universidadJPA.entities.Cuota;
+import org.universidadJPA.entities.Pago;
+
+import java.math.BigDecimal;
+import java.math.RoundingMode;
+import java.time.LocalDate;
+
+public class PagoResponseDTO {
+
+    @Expose
+    private Integer id;
+
+    @Expose
+    private Integer cuotaId;
+
+    @Expose
+    private LocalDate fecha;
+
+    @Expose
+    private String formaPago;
+
+    @Expose
+    private BigDecimal importe;
+
+    @Expose
+    private Boolean cuotaPagoCompleto;
+
+    @Expose
+    private BigDecimal cuotaSaldoPendiente;
+
+    public PagoResponseDTO() {
+    }
+
+    public PagoResponseDTO(Pago pago) {
+        if (pago == null) {
+            return;
+        }
+        this.id = pago.getId();
+        this.fecha = pago.getFecha();
+        this.formaPago = pago.getFormaPago();
+        this.importe = pago.getImporte();
+
+        Cuota cuota = pago.getCuota();
+        if (cuota != null) {
+            this.cuotaId = cuota.getId();
+            this.cuotaPagoCompleto = cuota.getPagoCompleto();
+            if (cuota.getImporte() != null) {
+                this.cuotaSaldoPendiente = cuota.getSaldoPendiente().setScale(2, RoundingMode.HALF_UP);
+            }
+        }
+    }
+
+    public Integer getId() {
+        return id;
+    }
+
+    public void setId(Integer id) {
+        this.id = id;
+    }
+
+    public Integer getCuotaId() {
+        return cuotaId;
+    }
+
+    public void setCuotaId(Integer cuotaId) {
+        this.cuotaId = cuotaId;
+    }
+
+    public LocalDate getFecha() {
+        return fecha;
+    }
+
+    public void setFecha(LocalDate fecha) {
+        this.fecha = fecha;
+    }
+
+    public String getFormaPago() {
+        return formaPago;
+    }
+
+    public void setFormaPago(String formaPago) {
+        this.formaPago = formaPago;
+    }
+
+    public BigDecimal getImporte() {
+        return importe;
+    }
+
+    public void setImporte(BigDecimal importe) {
+        this.importe = importe;
+    }
+
+    public Boolean getCuotaPagoCompleto() {
+        return cuotaPagoCompleto;
+    }
+
+    public void setCuotaPagoCompleto(Boolean cuotaPagoCompleto) {
+        this.cuotaPagoCompleto = cuotaPagoCompleto;
+    }
+
+    public BigDecimal getCuotaSaldoPendiente() {
+        return cuotaSaldoPendiente;
+    }
+
+    public void setCuotaSaldoPendiente(BigDecimal cuotaSaldoPendiente) {
+        this.cuotaSaldoPendiente = cuotaSaldoPendiente;
+    }
+}

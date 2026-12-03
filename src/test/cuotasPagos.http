@@ -39,7 +39,7 @@ Accept: application/json
 ### ============================================================
 
 ### 1.1 Primer pago parcial ($20.000) SIN fecha (prueba default LocalDate.now())
-# Esperado: 201 Created | Saldo restante: $30.000 | cuota.pagoCompleto: false
+# Esperado: 201 Created | cuotaId | cuotaPagoCompleto: false | cuotaSaldoPendiente: 30000.00
 POST {{baseUrl}}/pagos
 Content-Type: application/json
 
@@ -50,7 +50,7 @@ Content-Type: application/json
 }
 
 ### 1.2 Segundo pago parcial ($15.000) CON fecha explicita
-# Esperado: 201 Created | Acumulado: $35.000 | Saldo restante: $15.000 | cuota.pagoCompleto: false
+# Esperado: 201 Created | cuotaPagoCompleto: false | cuotaSaldoPendiente: 15000.00
 POST {{baseUrl}}/pagos
 Content-Type: application/json
 
@@ -66,7 +66,7 @@ Content-Type: application/json
 }
 
 ### 1.3 Consultar historial parcial de pagos de la cuota
-# Esperado: 200 OK | Array con 2 pagos ($20.000 y $15.000)
+# Esperado: 200 OK | PagosPorCuotaDTO con cuotaId y 2 pagos ($20.000 y $15.000)
 GET {{baseUrl}}/pagos?cuotaId={{cuotaId}}
 Accept: application/json
 
@@ -76,7 +76,7 @@ Accept: application/json
 ### ============================================================
 
 ### 2.1 Error: Importe igual a cero
-# Esperado: 400 Bad Request | "El importe del pago debe ser mayor a cero."
+# Esperado: 400 Bad Request | "El importe a pagar debe ser mayor a cero."
 POST {{baseUrl}}/pagos
 Content-Type: application/json
 
@@ -87,7 +87,7 @@ Content-Type: application/json
 }
 
 ### 2.2 Error: Importe negativo
-# Esperado: 400 Bad Request | "El importe del pago debe ser mayor a cero."
+# Esperado: 400 Bad Request | "El importe a pagar debe ser mayor a cero."
 POST {{baseUrl}}/pagos
 Content-Type: application/json
 
@@ -98,7 +98,7 @@ Content-Type: application/json
 }
 
 ### 2.3 Error: Sin cuota asignada
-# Esperado: 400 Bad Request | "Debe indicar el ID de la cuota."
+# Esperado: 400 Bad Request | "Debe indicar el ID de la cuota a pagar."
 POST {{baseUrl}}/pagos
 Content-Type: application/json
 
@@ -108,7 +108,7 @@ Content-Type: application/json
 }
 
 ### 2.4 Error: Cuota inexistente
-# Esperado: 400 Bad Request | "La cuota no existe."
+# Esperado: 400 Bad Request | "La cuota a pagar es inexistente."
 POST {{baseUrl}}/pagos
 Content-Type: application/json
 
@@ -135,7 +135,7 @@ Content-Type: application/json
 ### ============================================================
 
 ### 3.1 Pago final por el saldo exacto restante ($15.000)
-# Esperado: 201 Created | Acumulado: $50.000 | cuota.pagoCompleto pasa a true
+# Esperado: 201 Created | cuotaPagoCompleto: true | cuotaSaldoPendiente: 0.00
 POST {{baseUrl}}/pagos
 Content-Type: application/json
 
@@ -145,13 +145,13 @@ Content-Type: application/json
   "importe": 15000.00
 }
 
-### 3.2 Verificar en BBDD que la cuota quedo con pagoCompleto = true
-# Esperado: 200 OK | pagoCompleto: true
+### 3.2 Verificar en BBDD que la cuota quedo con pagoCompleto = true y arreglo de pagos realizados
+# Esperado: 200 OK | CuotaResponseDTO con pagoCompleto: true, totalPagado: 50000.00, saldoPendiente: 0.00 y pagos: [3 items]
 GET {{baseUrl}}/cuotas/{{cuotaId}}
 Accept: application/json
 
 ### 3.3 Error: Intentar registrar un pago sobre una cuota ya saldada
-# Esperado: 409 Conflict (o 400 segun tu ServletGenerico) | "La cuota ya se encuentra completamente pagada."
+# Esperado: 400 Bad Request | "La cuota ya se encuentra completamente pagada."
 POST {{baseUrl}}/pagos
 Content-Type: application/json
 
@@ -163,25 +163,30 @@ Content-Type: application/json
 
 
 ### ============================================================
-### 4. CONSULTAS GENERALES Y FILTROS DE PAGO
+### 4. CONSULTAS GENERALES Y FILTROS DE CUOTAS Y PAGOS
 ### ============================================================
 
 ### 4.1 Listar todos los pagos de la cuota completa
-# Esperado: 200 OK | Array con los 3 pagos ($20.000, $15.000, $15.000)
+# Esperado: 200 OK | PagosPorCuotaDTO con los 3 pagos ($20.000, $15.000, $15.000)
 GET {{baseUrl}}/pagos?cuotaId={{cuotaId}}
 Accept: application/json
 
-### 4.2 Listar todos los pagos registrados en el sistema
-# Esperado: 200 OK
+### 4.2 Listar todos los pagos registrados en el sistema (PagoResponseDTO plano)
+# Esperado: 200 OK | Array de PagoResponseDTO (cuotaId, cuotaPagoCompleto, cuotaSaldoPendiente)
 GET {{baseUrl}}/pagos
 Accept: application/json
 
-### 4.3 Obtener un pago especifico por ID
-# Esperado: 200 OK
+### 4.3 Obtener un pago especifico por ID (PagoResponseDTO plano)
+# Esperado: 200 OK | PagoResponseDTO
 GET {{baseUrl}}/pagos/1
 Accept: application/json
 
 ### 4.4 Error: Parametro cuotaId no numerico
 # Esperado: 400 Bad Request | "cuotaId debe ser un numero valido"
 GET {{baseUrl}}/pagos?cuotaId=abc
+Accept: application/json
+
+### 4.5 Listar cuotas por DNI de alumno (CuotaResponseDTO plano con metricas y pagos realizados)
+# Esperado: 200 OK | Array de CuotaResponseDTO
+GET {{baseUrl}}/cuotas?alumnoDni=42150321
 Accept: application/json

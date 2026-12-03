@@ -42,7 +42,7 @@ public class AlumnoServlet extends ServletGenerico<Alumno, AlumnoController> {
 
                 List<Alumno> alumnosEncontrados = controller.getByApellido(alumnoFiltro);
 
-                resp.getWriter().print(gson.toJson(alumnosEncontrados));
+                resp.getWriter().print(gson.toJson(toResponseList(alumnosEncontrados)));
 
                 // IMPORTANTE: El return corta la ejecución aquí.
                 // El padre nunca se entera de que hubo una petición.

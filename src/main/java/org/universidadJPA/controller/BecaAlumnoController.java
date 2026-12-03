@@ -68,4 +68,6 @@ public class BecaAlumnoController extends ControllerGenerico<BecaAlumno, DataBec
 
         return super.add(becaAlumno);
     }
+
+
 }

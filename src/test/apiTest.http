@@ -2,7 +2,7 @@
 GET http://localhost:8080/universidad/api/alumnos
 
 ### Obtener alumno por ID (DNI)
-GET http://localhost:8080/universidad/api/alumnos/40984765
+GET http://localhost:8080/universidad/api/alumnos/48901234
 
 ### Obtener alumno por APELLIDO
 GET http://localhost:8080/universidad/api/alumnos?apellido=messi

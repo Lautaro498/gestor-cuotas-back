@@ -426,7 +426,7 @@ paths:
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/CicloLectivoResponse'
+              $ref: '#/components/schemas/CicloLectivoUpdateRequest'
       responses:
         '200':
           description: Ciclo lectivo actualizado
@@ -494,16 +494,32 @@ paths:
     get:
       tags:
         - Inscripciones
-      summary: Lista todas las inscripciones
+      summary: Lista todas las inscripciones o las inscripciones de un ciclo lectivo especifico
+      parameters:
+        - name: cicloId
+          in: query
+          required: false
+          description: Si se especifica, devuelve InscripcionesPorCicloDTO con los datos del ciclo y el listado liviano de alumnos inscriptos.
+          schema:
+            type: integer
+            example: 1
       responses:
         '200':
-          description: Listado de inscripciones
+          description: Listado general de inscripciones (sin cicloId) o resumen InscripcionesPorCicloDTO (con cicloId)
           content:
             application/json:
               schema:
-                type: array
-                items:
-                  $ref: '#/components/schemas/InscripcionResponse'
+                oneOf:
+                  - type: array
+                    items:
+                      $ref: '#/components/schemas/InscripcionResponse'
+                  - $ref: '#/components/schemas/InscripcionesPorCicloDTO'
+        '400':
+          description: Parametro cicloId invalido o ciclo lectivo inexistente
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
     post:
       tags:
         - Inscripciones
@@ -539,7 +555,7 @@ paths:
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/InscripcionResponse'
+              $ref: '#/components/schemas/InscripcionUpdateRequest'
       responses:
         '200':
           description: Inscripcion actualizada
@@ -795,7 +811,7 @@ paths:
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/BecaAlumnoResponse'
+              $ref: '#/components/schemas/BecaAlumnoUpdateRequest'
       responses:
         '200':
           description: Asignacion actualizada
@@ -863,16 +879,30 @@ paths:
     get:
       tags:
         - Cuotas
-      summary: Lista todas las cuotas registradas
+      summary: Lista todas las cuotas registradas o filtra por DNI del alumno
+      parameters:
+        - name: alumnoDni
+          in: query
+          required: false
+          description: Si se especifica, devuelve las cuotas del alumno ordenadas por vencimiento ascendente.
+          schema:
+            type: integer
+            example: 42150321
       responses:
         '200':
-          description: Listado completo de cuotas
+          description: Listado de cuotas
           content:
             application/json:
               schema:
                 type: array
                 items:
                   $ref: '#/components/schemas/CuotaResponse'
+        '400':
+          description: Parametro alumnoDni invalido o alumno inexistente
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
     post:
       tags:
         - Cuotas
@@ -909,7 +939,7 @@ paths:
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/CuotaResponse'
+              $ref: '#/components/schemas/CuotaUpdateRequest'
       responses:
         '200':
           description: Cuota actualizada
@@ -982,7 +1012,7 @@ paths:
         Genera cuotas desde mesDesde hasta mesHasta para todas las inscripciones activas del cicloLectivoId indicado.
         Fija el vencimiento el dia 25 de cada mes del anio lectivo, genera codigoPago ({dni}-{mes}-{anio}),
         aplica automaticamente la beca vigente de cada alumno a la fecha de vencimiento y persiste todo el lote de forma atomica
-        (si alguna cuota ya existe en PostgreSQL, realiza rollback completo). Devuelve un resumen en formato CuotaDTO.
+        (si alguna cuota ya existe en PostgreSQL, realiza rollback completo). Devuelve el listado en formato CuotaResponse.
       requestBody:
         required: true
         content:
@@ -997,7 +1027,7 @@ paths:
               schema:
                 type: array
                 items:
-                  $ref: '#/components/schemas/CuotaDTO'
+                  $ref: '#/components/schemas/CuotaResponse'
         '400':
           description: Error de validacion (ciclo inexistente, meses fuera del anio lectivo, sin inscripciones activas o cuotas duplicadas)
           content:
@@ -1234,22 +1264,38 @@ components:
           type: string
           example: Carlos Mendoza
 
+    CicloLectivoUpdateRequest:
+      allOf:
+        - $ref: '#/components/schemas/IdRef'
+        - $ref: '#/components/schemas/CicloLectivoRequest'
+
     CicloLectivoResponse:
       type: object
       properties:
         id:
           type: integer
           example: 1
-        anioLectivo:
-          $ref: '#/components/schemas/AnioLectivoResponse'
-        curso:
-          $ref: '#/components/schemas/CursoResponse'
+        anioLectivoId:
+          type: integer
+          example: 1
+        anio:
+          type: integer
+          example: 2026
+        cursoId:
+          type: integer
+          example: 2
+        nivel:
+          type: integer
+          example: 1
+        division:
+          type: integer
+          example: 1
         salon:
           type: integer
           example: 204
         cantidadAlumnos:
           type: integer
-          description: Calculado en base de datos mediante @Formula sobre inscripciones activas
+          description: Calculado en base de datos mediante @Formula sobre inscripciones activas (se omite si es null en POST inmediato)
           example: 28
         preceptor:
           type: string
@@ -1266,16 +1312,40 @@ components:
         cicloLectivo:
           $ref: '#/components/schemas/IdRef'
 
+    InscripcionUpdateRequest:
+      type: object
+      required:
+        - id
+        - alumno
+        - cicloLectivo
+      properties:
+        id:
+          type: integer
+          example: 1
+        alumno:
+          $ref: '#/components/schemas/AlumnoRef'
+        cicloLectivo:
+          $ref: '#/components/schemas/IdRef'
+        fechaInscripcion:
+          type: string
+          format: date
+          example: 2026-02-20
+        activo:
+          type: boolean
+          example: false
+
     InscripcionResponse:
       type: object
       properties:
         id:
           type: integer
           example: 1
-        alumno:
-          $ref: '#/components/schemas/Alumno'
-        cicloLectivo:
-          $ref: '#/components/schemas/CicloLectivoResponse'
+        alumnoDni:
+          type: integer
+          example: 42150321
+        cicloLectivoId:
+          type: integer
+          example: 1
         fechaInscripcion:
           type: string
           format: date
@@ -1283,6 +1353,39 @@ components:
         activo:
           type: boolean
           example: true
+
+    InscripcionItemDTO:
+      type: object
+      properties:
+        id:
+          type: integer
+          example: 1
+        fechaInscripcion:
+          type: string
+          format: date
+          example: 2026-02-20
+        activo:
+          type: boolean
+          example: true
+        dni:
+          type: integer
+          example: 42150321
+        nombre:
+          type: string
+          example: Lucia
+        apellido:
+          type: string
+          example: Fernandez
+
+    InscripcionesPorCicloDTO:
+      type: object
+      properties:
+        cicloLectivo:
+          $ref: '#/components/schemas/CicloLectivoResponse'
+        inscripciones:
+          type: array
+          items:
+            $ref: '#/components/schemas/InscripcionItemDTO'
 
     BecaRequest:
       type: object
@@ -1340,16 +1443,30 @@ components:
           description: Opcional. Si es nulo, la beca no tiene fecha de vencimiento definida.
           example: 2026-12-31
 
+    BecaAlumnoUpdateRequest:
+      allOf:
+        - $ref: '#/components/schemas/IdRef'
+        - $ref: '#/components/schemas/BecaAlumnoRequest'
+
     BecaAlumnoResponse:
       type: object
       properties:
         id:
           type: integer
           example: 1
-        alumno:
-          $ref: '#/components/schemas/Alumno'
-        beca:
-          $ref: '#/components/schemas/BecaResponse'
+        alumnoDni:
+          type: integer
+          example: 42150321
+        becaId:
+          type: integer
+          example: 1
+        becaTipo:
+          type: string
+          example: Merito Academico
+        becaDescuento:
+          type: number
+          format: double
+          example: 25.00
         detalle:
           type: string
           example: Resolucion Consejo Directivo 14/2026
@@ -1366,7 +1483,7 @@ components:
         fechaHasta:
           type: string
           format: date
-          nullable: true
+          description: Se omite del JSON si la beca no tiene fecha de fin definida
           example: 2026-12-31
 
     CuotaRequest:
@@ -1396,19 +1513,28 @@ components:
           type: string
           example: 42150321-4-2026
 
-    CuotaResponse:
+    CuotaUpdateRequest:
       type: object
+      required:
+        - id
+        - inscripcion
+        - mes
+        - importeBase
+        - importe
+        - vencimiento
       properties:
         id:
           type: integer
           example: 1
         inscripcion:
-          $ref: '#/components/schemas/InscripcionResponse'
+          $ref: '#/components/schemas/IdRef'
         becaAlumno:
-          $ref: '#/components/schemas/BecaAlumnoResponse'
+          $ref: '#/components/schemas/IdRef'
           nullable: true
         mes:
           type: integer
+          minimum: 1
+          maximum: 12
           example: 4
         importeBase:
           type: number
@@ -1432,6 +1558,74 @@ components:
         pagoCompleto:
           type: boolean
           example: false
+
+    CuotaResponse:
+      type: object
+      properties:
+        id:
+          type: integer
+          example: 1
+        inscripcionId:
+          type: integer
+          example: 2
+        alumnoDni:
+          type: integer
+          example: 42150321
+        nombreAlumno:
+          type: string
+          example: Lucia Fernandez
+        cicloLectivoId:
+          type: integer
+          example: 1
+        becaAlumnoId:
+          type: integer
+          description: Se omite del JSON si la cuota no tiene beca aplicada
+          example: 3
+        mes:
+          type: integer
+          example: 4
+        importeBase:
+          type: number
+          format: double
+          example: 65000.00
+        porcentajeDescuento:
+          type: number
+          format: double
+          example: 25.00
+        montoDescuento:
+          type: number
+          format: double
+          description: Calculado (@Transient) como importeBase - importe
+          example: 16250.00
+        importe:
+          type: number
+          format: double
+          example: 48750.00
+        totalPagado:
+          type: number
+          format: double
+          description: Calculado (@Transient) sumando los pagos imputados a la cuota
+          example: 20000.00
+        saldoPendiente:
+          type: number
+          format: double
+          description: Calculado (@Transient) como importe - totalPagado
+          example: 28750.00
+        vencimiento:
+          type: string
+          format: date
+          example: 2026-12-25
+        codigoPago:
+          type: string
+          example: 42150321-4-2026
+        pagoCompleto:
+          type: boolean
+          example: false
+        pagos:
+          type: array
+          description: Presente cuando la cuota tiene pagos realizados (parciales o totales), ordenados por fecha ascendente; se omite si no registra pagos.
+          items:
+            $ref: '#/components/schemas/PagoItemDTO'
 
     GenerarCuotasDTO:
       type: object
@@ -1458,31 +1652,6 @@ components:
           type: number
           format: double
           example: 65000.00
-
-    CuotaDTO:
-      type: object
-      properties:
-        id:
-          type: integer
-          example: 10
-        mes:
-          type: integer
-          example: 3
-        importeFinal:
-          type: number
-          format: double
-          example: 48750.00
-        porcentajeDescuento:
-          type: number
-          format: double
-          example: 25.00
-        vencimiento:
-          type: string
-          format: date
-          example: 2026-03-25
-        nombreAlumno:
-          type: string
-          example: Lucia Fernandez
 
     PagoRequest:
       type: object
@@ -1512,8 +1681,9 @@ components:
         id:
           type: integer
           example: 1
-        cuota:
-          $ref: '#/components/schemas/CuotaResponse'
+        cuotaId:
+          type: integer
+          example: 23
         fecha:
           type: string
           format: date
@@ -1524,7 +1694,16 @@ components:
         importe:
           type: number
           format: double
-          example: 48750.00
+          example: 20000.00
+        cuotaPagoCompleto:
+          type: boolean
+          description: Estado actual de cancelacion de la cuota asociada
+          example: false
+        cuotaSaldoPendiente:
+          type: number
+          format: double
+          description: Saldo pendiente actual de la cuota asociada
+          example: 28750.00
 
     PagoItemDTO:
       type: object
