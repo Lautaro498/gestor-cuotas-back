@@ -40,6 +40,10 @@ public class Alumno implements EntityInterface{
     @Column(name = "email")
     private String email;
 
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "usuario_id", nullable = true)
+    private Usuario usuario;
+
 
     @OneToMany(mappedBy = "alumno")
     private Set<Inscripcion> inscripciones = new HashSet<>();
@@ -59,6 +63,14 @@ public class Alumno implements EntityInterface{
         this.direccion = direccion;
         this.telefono = telefono;
         this.email = email;
+    }
+
+    public Usuario getUsuario() {
+        return usuario;
+    }
+
+    public void setUsuario(Usuario usuario) {
+        this.usuario = usuario;
     }
 
     @Override

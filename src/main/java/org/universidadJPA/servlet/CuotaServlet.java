@@ -6,6 +6,8 @@ import jakarta.servlet.http.HttpServletResponse;
 import org.universidadJPA.controller.CuotaController;
 import org.universidadJPA.dto.CuotaResponseDTO;
 import org.universidadJPA.dto.GenerarCuotasDTO;
+import org.universidadJPA.dto.PageRequest;
+import org.universidadJPA.dto.PaginaDTO;
 import org.universidadJPA.entities.*;
 
 import java.io.IOException;
@@ -29,7 +31,7 @@ public class CuotaServlet extends ServletGenerico<Cuota, CuotaController> {
         String pathInfo = req.getPathInfo();
         String dniParam = req.getParameter("alumnoDni");
 
-        // Escenario especifico: GET /api/cuotas?alumnoDni=42150321
+        // Escenario especifico: GET /api/cuotas?alumnoDni=42150321[&page=1&size=20]
         if ((pathInfo == null || "/".equals(pathInfo)) && dniParam != null) {
             resp.setContentType("application/json");
             resp.setCharacterEncoding("UTF-8");
@@ -44,10 +46,19 @@ public class CuotaServlet extends ServletGenerico<Cuota, CuotaController> {
                 Alumno alumnoFiltro = new Alumno();
                 alumnoFiltro.setDni(dni);
 
-                List<Cuota> cuotas = controller.getCuotasByAlumno(alumnoFiltro);
+                PageRequest paginacion = extraerPaginacion(req);
+                if (paginacion != null) {
+                    PaginaDTO<?> pagina = controller.getCuotasByAlumnoPaginado(alumnoFiltro, paginacion)
+                            .map(this::toResponse);
 
-                resp.setStatus(HttpServletResponse.SC_OK);
-                resp.getWriter().print(gson.toJson(toResponseList(cuotas)));
+                    resp.setStatus(HttpServletResponse.SC_OK);
+                    resp.getWriter().print(gson.toJson(pagina));
+                } else {
+                    List<Cuota> cuotas = controller.getCuotasByAlumno(alumnoFiltro);
+
+                    resp.setStatus(HttpServletResponse.SC_OK);
+                    resp.getWriter().print(gson.toJson(toResponseList(cuotas)));
+                }
 
             } catch (NumberFormatException e) {
                 resp.setStatus(HttpServletResponse.SC_BAD_REQUEST);

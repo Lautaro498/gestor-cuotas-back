@@ -1,26 +1,79 @@
-### Obtener todos los alumnos
-GET http://localhost:8080/universidad/api/alumnos
+@baseUrl = http://localhost:8080/universidad/api
+@dniAlumno = 40984765
 
-### Obtener alumno por ID (DNI)
-GET http://localhost:8080/universidad/api/alumnos/48901234
+### ==========================================
+### ALUMNOS API
+### ==========================================
 
-### Obtener alumno por APELLIDO
-GET http://localhost:8080/universidad/api/alumnos?apellido=messi
-
-### Crear un alumno (Ojo a la línea en blanco obligatoria antes del JSON)
-POST http://localhost:8080/universidad/api/alumnos
+### 1. Crear un alumno
+# Esperado: 201 Created
+POST {{baseUrl}}/alumnos
 Content-Type: application/json
 
 {
-    "dni": 40984765,
-    "nombre": "Elian",
-    "apellido": "Messi",
-    "fechaNacimiento": {
-      "year": 2010,
-      "month": 10,
-      "day": 24
-    },
-    "direccion": "Av. Seco 901",
-    "telefono": "341-5551234",
-    "email": "elian.messi.falso@email.com"
+  "dni": {{dniAlumno}},
+  "nombre": "Elian",
+  "apellido": "Messi",
+  "fechaNacimiento": "2010-10-24",
+  "direccion": "Av. Seco 901",
+  "telefono": "341-5551234",
+  "email": "elian.messi@email.com"
+}
+
+### 2. Obtener todos los alumnos (clásico)
+GET {{baseUrl}}/alumnos
+Accept: application/json
+
+### 3. Obtener todos los alumnos (paginado)
+GET {{baseUrl}}/alumnos?page=1&size=10
+Accept: application/json
+
+### 4. Obtener alumno por ID (DNI)
+GET {{baseUrl}}/alumnos/{{dniAlumno}}
+Accept: application/json
+
+### 5. Filtrar alumnos por apellido (clásico)
+GET {{baseUrl}}/alumnos?apellido=Messi
+Accept: application/json
+
+### 6. Filtrar alumnos por apellido (paginado, case-insensitive)
+GET {{baseUrl}}/alumnos?apellido=messi&page=1&size=10
+Accept: application/json
+
+### 7. Actualizar un alumno existente (por DNI)
+PUT {{baseUrl}}/alumnos
+Content-Type: application/json
+
+{
+  "dni": {{dniAlumno}},
+  "nombre": "Elian",
+  "apellido": "Messi",
+  "fechaNacimiento": "2010-10-24",
+  "direccion": "Av. Pellegrini 1200",
+  "telefono": "341-5559999",
+  "email": "elian.messi@email.com"
+}
+
+### 8. Vincular alumno con una cuenta de usuario (ajustar usuarioId)
+PUT {{baseUrl}}/alumnos/{{dniAlumno}}/usuario
+Content-Type: application/json
+
+{
+  "usuarioId": 1
+}
+
+### 9. Desvincular alumno de cuenta de usuario
+PUT {{baseUrl}}/alumnos/{{dniAlumno}}/usuario
+Content-Type: application/json
+
+{
+  "usuarioId": null
+}
+
+### 10. Eliminar un alumno (el DNI va en el body)
+DELETE {{baseUrl}}/alumnos
+Content-Type: application/json
+
+{
+  "dni": {{dniAlumno}}
 }

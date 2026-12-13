@@ -1,35 +1,48 @@
 @baseUrl = http://localhost:8080/universidad/api
-@cuotaId = 23
+@cuotaId = 1
+@inscripcionId = 2
+@alumnoDni = 40123456
 
 ### ============================================================
-### 0. PREPARACION (Opcional: crear o verificar la cuota base)
+### 0. PREPARACION (Listar, generar masivamente o crear cuota base)
 ### ============================================================
 
 ### 0.1 Listar cuotas existentes para verificar IDs e importes
 GET {{baseUrl}}/cuotas
 Accept: application/json
 
-### 0.2 Crear una cuota de prueba por $50.000 (ajustar IDs de alumno y cicloLectivo)
-# Esperado: 201 Created | pagoCompleto: false
+### 0.2 Crear una cuota individual por $50.000 (calcula beca e importe automaticamente)
+# Esperado: 201 Created | pagoCompleto: false | guarda cuotaId para las siguientes pruebas
 POST {{baseUrl}}/cuotas
 Content-Type: application/json
 
 {
-  "inscripcion": {"id": 2 },
+  "inscripcion": { "id": {{inscripcionId}} },
   "mes": 7,
   "importeBase": 50000.00,
-  "porcentajeDescuento": 0.00,
-  "importe": 50000.00,
-  "vencimiento": {
-    "year": 2026,
-    "month": 12,
-    "day": 10
-  },
-  "codigoPago": "CUOTA-TEST-007",
-  "pagoCompleto": false
+  "vencimiento": "2026-07-25",
+  "codigoPago": "CUOTA-TEST-007"
 }
 
-### 0.3 Verificar estado inicial de la cuota antes de pagar
+> {%
+    if (response.status === 201 && response.body.id) {
+        client.global.set("cuotaId", response.body.id);
+    }
+%}
+
+### 0.3 Generacion masiva de cuotas para un ciclo lectivo (meses 8 a 10)
+# Esperado: 201 Created | CuotaResponseDTO[]
+POST {{baseUrl}}/cuotas/generar
+Content-Type: application/json
+
+{
+  "cicloLectivoId": 1,
+  "mesDesde": 8,
+  "mesHasta": 10,
+  "importeBase": 55000.00
+}
+
+### 0.4 Verificar estado inicial de la cuota antes de pagar
 GET {{baseUrl}}/cuotas/{{cuotaId}}
 Accept: application/json
 
@@ -49,18 +62,14 @@ Content-Type: application/json
   "importe": 20000.00
 }
 
-### 1.2 Segundo pago parcial ($15.000) CON fecha explicita
+### 1.2 Segundo pago parcial ($15.000) CON fecha explicita ISO
 # Esperado: 201 Created | cuotaPagoCompleto: false | cuotaSaldoPendiente: 15000.00
 POST {{baseUrl}}/pagos
 Content-Type: application/json
 
 {
   "cuota": { "id": {{cuotaId}} },
-  "fecha": {
-    "year": 2026,
-    "month": 5,
-    "day": 5
-  },
+  "fecha": "2026-05-05",
   "formaPago": "EFECTIVO",
   "importe": 15000.00
 }
@@ -129,6 +138,15 @@ Content-Type: application/json
   "importe": 20000.00
 }
 
+### 2.6 Error: Inmutabilidad de pagos (DELETE bloqueado)
+# Esperado: 400 Bad Request
+DELETE {{baseUrl}}/pagos
+Content-Type: application/json
+
+{
+  "id": 1
+}
+
 
 ### ============================================================
 ### 3. CANCELACION TOTAL Y BLOQUEO POSTERIOR
@@ -163,7 +181,7 @@ Content-Type: application/json
 
 
 ### ============================================================
-### 4. CONSULTAS GENERALES Y FILTROS DE CUOTAS Y PAGOS
+### 4. CONSULTAS GENERALES, FILTROS Y PAGINACION
 ### ============================================================
 
 ### 4.1 Listar todos los pagos de la cuota completa
@@ -172,21 +190,31 @@ GET {{baseUrl}}/pagos?cuotaId={{cuotaId}}
 Accept: application/json
 
 ### 4.2 Listar todos los pagos registrados en el sistema (PagoResponseDTO plano)
-# Esperado: 200 OK | Array de PagoResponseDTO (cuotaId, cuotaPagoCompleto, cuotaSaldoPendiente)
+# Esperado: 200 OK | Array de PagoResponseDTO
 GET {{baseUrl}}/pagos
 Accept: application/json
 
-### 4.3 Obtener un pago especifico por ID (PagoResponseDTO plano)
-# Esperado: 200 OK | PagoResponseDTO
+### 4.3 Listar todos los pagos PAGINADO (PaginaDTO<PagoResponseDTO>)
+GET {{baseUrl}}/pagos?page=1&size=10
+Accept: application/json
+
+### 4.4 Obtener un pago especifico por ID (PagoResponseDTO plano)
 GET {{baseUrl}}/pagos/1
 Accept: application/json
 
-### 4.4 Error: Parametro cuotaId no numerico
+### 4.5 Error: Parametro cuotaId no numerico
 # Esperado: 400 Bad Request | "cuotaId debe ser un numero valido"
 GET {{baseUrl}}/pagos?cuotaId=abc
 Accept: application/json
 
-### 4.5 Listar cuotas por DNI de alumno (CuotaResponseDTO plano con metricas y pagos realizados)
-# Esperado: 200 OK | Array de CuotaResponseDTO
-GET {{baseUrl}}/cuotas?alumnoDni=42150321
+### 4.6 Listar cuotas por DNI de alumno (CuotaResponseDTO plano con metricas y pagos realizados)
+GET {{baseUrl}}/cuotas?alumnoDni={{alumnoDni}}
+Accept: application/json
+
+### 4.7 Listar cuotas por DNI de alumno PAGINADO (PaginaDTO<CuotaResponseDTO>)
+GET {{baseUrl}}/cuotas?alumnoDni={{alumnoDni}}&page=1&size=10
+Accept: application/json
+
+### 4.8 Listar todas las cuotas PAGINADO (PaginaDTO<CuotaResponseDTO>)
+GET {{baseUrl}}/cuotas?page=1&size=10
 Accept: application/json

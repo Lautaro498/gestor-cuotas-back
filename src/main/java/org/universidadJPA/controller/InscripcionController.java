@@ -3,6 +3,8 @@ package org.universidadJPA.controller;
 import org.universidadJPA.data.DataAlumno;
 import org.universidadJPA.data.DataGenerico;
 import org.universidadJPA.data.DataInscripcion;
+import org.universidadJPA.dto.PageRequest;
+import org.universidadJPA.dto.PaginaDTO;
 import org.universidadJPA.entities.Alumno;
 import org.universidadJPA.entities.CicloLectivo;
 import org.universidadJPA.entities.Inscripcion;
@@ -166,6 +168,21 @@ public class InscripcionController extends ControllerGenerico<Inscripcion, DataI
 
     }
 
+    public PaginaDTO<Inscripcion> getInscripcionesByCicloLectivoPaginado(CicloLectivo cl, PageRequest paginacion) {
+        if (cl == null || cl.getId() == null) {
+            throw new IllegalArgumentException("Debe incluir un ciclo lectivo con ID valido");
+        }
+        if (paginacion == null) {
+            throw new IllegalArgumentException("Debe indicar los parametros de paginacion.");
+        }
+        CicloLectivo cicloLectivo = cicloLectivoDao.getById(cl);
+        if (cicloLectivo == null) {
+            throw new IllegalArgumentException("Ciclo Lectivo inexistente.");
+        }
+
+        return ((DataInscripcion) dao).getByCicloLectivoPaginado(cicloLectivo, paginacion);
+    }
+
     public List<Inscripcion> getInscripcionesByAlumno(Alumno a) {
         if (a == null || a.getDni() == null) {
             throw new IllegalArgumentException("Debe indicar un alumno con DNI valido.");
@@ -177,6 +194,22 @@ public class InscripcionController extends ControllerGenerico<Inscripcion, DataI
         }
 
         return ((DataInscripcion) dao).getByAlumno(alumnoExistente);
+    }
+
+    public PaginaDTO<Inscripcion> getInscripcionesByAlumnoPaginado(Alumno a, PageRequest paginacion) {
+        if (a == null || a.getDni() == null) {
+            throw new IllegalArgumentException("Debe indicar un alumno con DNI valido.");
+        }
+        if (paginacion == null) {
+            throw new IllegalArgumentException("Debe indicar los parametros de paginacion.");
+        }
+
+        Alumno alumnoExistente = alumnoDao.getById(a);
+        if (alumnoExistente == null) {
+            throw new IllegalArgumentException("No existe un alumno registrado con el DNI " + a.getDni());
+        }
+
+        return ((DataInscripcion) dao).getByAlumnoPaginado(alumnoExistente, paginacion);
     }
 
 }

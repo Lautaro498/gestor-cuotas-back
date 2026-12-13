@@ -22,7 +22,7 @@ public class DataInscripcion extends DataGenerico<Inscripcion> {
 
     @Override
     protected String getDefaultOrderBy() {
-        return "e.apellido ASC, e.nombre ASC, e.dni ASC";
+        return "e.fechaInscripcion DESC, e.id DESC";
     }
 
     public List<Inscripcion> getByCicloLectivo (CicloLectivo cl) {
@@ -50,7 +50,7 @@ public class DataInscripcion extends DataGenerico<Inscripcion> {
         }
         return ejecutarPaginado(
                 "e.cicloLectivo.id = :cicloId AND e.activo = TRUE",
-                "e.alumno.apellido ASC, e.alumno.nombre ASC",
+                "e.alumno.apellido ASC, e.alumno.nombre ASC, e.id ASC",
                 Map.of("cicloId", cl.getId()),
                 paginacion
         );
@@ -76,6 +76,18 @@ public class DataInscripcion extends DataGenerico<Inscripcion> {
                 em.close();
             }
         }
+    }
+
+    public PaginaDTO<Inscripcion> getByAlumnoPaginado(Alumno alumno, PageRequest paginacion) {
+        if (alumno == null || alumno.getDni() == null) {
+            throw new IllegalArgumentException("El alumno debe contener un DNI valido.");
+        }
+        return ejecutarPaginado(
+                "e.alumno.dni = :dni",
+                "e.fechaInscripcion DESC, e.id DESC",
+                Map.of("dni", alumno.getDni()),
+                paginacion
+        );
     }
 
     /**

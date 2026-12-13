@@ -1,5 +1,10 @@
 @baseUrl = http://localhost:8080/universidad/api
+@alumnoDni = 41999654
+@inscripcionId = 1
 
+### ==========================================
+### INSCRIPCIONES Y MIGRACION DE CICLO LECTIVO
+### ==========================================
 
 ### 1. Crear el Año Lectivo próximo (2027)
 POST {{baseUrl}}/anioslectivos
@@ -11,14 +16,15 @@ Content-Type: application/json
   "fechaFin": "2027-12-15"
 }
 
-### Listar todos los Años Lectivos
+### 2. Listar todos los Años Lectivos
 GET {{baseUrl}}/anioslectivos
+Accept: application/json
 
-
-### Listar todos los cursos
+### 3. Listar todos los cursos
 GET {{baseUrl}}/cursos
+Accept: application/json
 
-### Crear un nuevo curso
+### 4. Crear un nuevo curso (2do Año, División 1)
 POST {{baseUrl}}/cursos
 Content-Type: application/json
 
@@ -26,38 +32,83 @@ Content-Type: application/json
   "nivel": 2,
   "division": 1
 }
-### Listar todos los ciclos lectivos
-GET {{baseUrl}}/ciclos
 
-### 2. Crear el Ciclo Lectivo (reemplazar los IDs según tu base)
+### 5. Listar todos los ciclos lectivos
+GET {{baseUrl}}/ciclos
+Accept: application/json
+
+### 6. Crear el Ciclo Lectivo destino (ajustar anioLectivo.id y curso.id según BD)
 POST {{baseUrl}}/ciclos
 Content-Type: application/json
 
 {
-  "anioLectivo": {
-    "id": 2
-  },
-  "curso": {
-    "id": 3
-  },
+  "anioLectivo": { "id": 2 },
+  "curso": { "id": 3 },
   "salon": 205,
   "preceptor": "Carlos Mendoza"
 }
 
+### 7. Crear una inscripción individual
+POST {{baseUrl}}/inscripciones
+Content-Type: application/json
 
-### Listar Inscripciones by Ciclo Lectivo
-GET {{baseUrl}}/inscripciones?cicloId=2
+{
+  "alumno": { "dni": {{alumnoDni}} },
+  "cicloLectivo": { "id": 1 },
+  "fechaInscripcion": "2026-02-20",
+  "activo": true
+}
 
-### Listar Inscripciones por DNI de Alumno (InscripcionResponseDTO[])
-GET {{baseUrl}}/inscripciones?alumnoDni=41999654
+> {%
+    if (response.status === 201 && response.body.id) {
+        client.global.set("inscripcionId", response.body.id);
+    }
+%}
+
+### 8. Listar todas las inscripciones (clásico y paginado)
+GET {{baseUrl}}/inscripciones
 Accept: application/json
 
-### MIGRAR INSCRIPCIONES
+### 8.1 Listar todas las inscripciones PAGINADO
+GET {{baseUrl}}/inscripciones?page=1&size=10
+Accept: application/json
+
+### 9. Listar Inscripciones por Ciclo Lectivo (clásico: InscripcionesPorCicloDTO)
+GET {{baseUrl}}/inscripciones?cicloId=1
+Accept: application/json
+
+### 10. Listar Inscripciones por Ciclo Lectivo PAGINADO (InscripcionesPorCicloPaginadoDTO)
+GET {{baseUrl}}/inscripciones?cicloId=1&page=1&size=10
+Accept: application/json
+
+### 11. Listar Inscripciones por DNI de Alumno (InscripcionResponseDTO[])
+GET {{baseUrl}}/inscripciones?alumnoDni={{alumnoDni}}
+Accept: application/json
+
+### 12. Listar Inscripciones por DNI de Alumno PAGINADO (PaginaDTO<InscripcionResponseDTO>)
+GET {{baseUrl}}/inscripciones?alumnoDni={{alumnoDni}}&page=1&size=10
+Accept: application/json
+
+### 13. Actualizar inscripción (ej. dar de baja lógica con activo: false)
+PUT {{baseUrl}}/inscripciones
+Content-Type: application/json
+
+{
+  "id": {{inscripcionId}},
+  "alumno": { "dni": {{alumnoDni}} },
+  "cicloLectivo": { "id": 1 },
+  "fechaInscripcion": "2026-02-20",
+  "activo": false
+}
+
+### 14. MIGRAR INSCRIPCIONES (transaccional)
+# IMPORTANTE: el AnioLectivo de cicloAnteriorId debe haber finalizado (fechaFin <= hoy)
+# y los DNIs indicados deben tener inscripcion activo = true en cicloAnteriorId.
 POST {{baseUrl}}/inscripciones/migracion
 Content-Type: application/json
 
 {
   "cicloAnteriorId": 1,
   "cicloNuevoId": 2,
-  "alumnosDniPasaron": [41999654,40123456]
+  "alumnosDniPasaron": [41999654, 40123456]
 }

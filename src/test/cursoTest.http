@@ -1,19 +1,23 @@
-### Variables globales (Ajusta el puerto y el nombre de tu contexto)
 @baseUrl = http://localhost:8080/universidad/api
+@cursoId = 1
 
 ### ==========================================
 ### CURSOS API
 ### ==========================================
 
-### 1. Obtener todos los cursos
+### 1. Obtener todos los cursos (clásico)
 GET {{baseUrl}}/cursos
 Accept: application/json
 
-### 2. Obtener un curso específico (Ejemplo ID: 1)
-GET {{baseUrl}}/cursos/1
+### 2. Obtener todos los cursos (paginado)
+GET {{baseUrl}}/cursos?page=1&size=10
 Accept: application/json
 
-### 3. Crear un nuevo curso (Insertar 1er Año, División 1)
+### 3. Obtener un curso específico
+GET {{baseUrl}}/cursos/{{cursoId}}
+Accept: application/json
+
+### 4. Crear un nuevo curso (nivel y division son enteros)
 POST {{baseUrl}}/cursos
 Content-Type: application/json
 
@@ -22,20 +26,26 @@ Content-Type: application/json
   "division": 2
 }
 
-### 4. Modificar un curso existente (Requiere enviar el ID)
+> {%
+    if (response.status === 201 && response.body.id) {
+        client.global.set("cursoId", response.body.id);
+    }
+%}
+
+### 5. Modificar un curso existente (nivel y division deben ser enteros)
 PUT {{baseUrl}}/cursos
 Content-Type: application/json
 
 {
-  "id": 1,
+  "id": {{cursoId}},
   "nivel": 1,
-  "division": "B"
+  "division": 3
 }
 
-### 5. Eliminar un curso (El ServletGenerico espera el objeto o al menos el ID en el body)
+### 6. Eliminar un curso (el ID va en el body)
 DELETE {{baseUrl}}/cursos
 Content-Type: application/json
 
 {
-  "id": 1
+  "id": {{cursoId}}
 }

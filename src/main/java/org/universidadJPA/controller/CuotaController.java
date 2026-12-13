@@ -2,6 +2,8 @@ package org.universidadJPA.controller;
 
 import jakarta.persistence.EntityManager;
 import org.universidadJPA.data.*;
+import org.universidadJPA.dto.PageRequest;
+import org.universidadJPA.dto.PaginaDTO;
 import org.universidadJPA.entities.*;
 
 import java.math.BigDecimal;
@@ -92,6 +94,22 @@ public class CuotaController extends ControllerGenerico<Cuota, DataCuota>{
         }
 
         return ((DataCuota) dao).getByAlumno(alumnoExistente);
+    }
+
+    public PaginaDTO<Cuota> getCuotasByAlumnoPaginado(Alumno a, PageRequest paginacion) {
+        if (a == null || a.getDni() == null) {
+            throw new IllegalArgumentException("Debe indicar un alumno con DNI valido.");
+        }
+        if (paginacion == null) {
+            throw new IllegalArgumentException("Debe indicar los parametros de paginacion.");
+        }
+
+        Alumno alumnoExistente = alumnoDao.getById(a);
+        if (alumnoExistente == null) {
+            throw new IllegalArgumentException("No existe un alumno registrado con el DNI " + a.getDni());
+        }
+
+        return ((DataCuota) dao).getByAlumnoPaginado(alumnoExistente, paginacion);
     }
 
 

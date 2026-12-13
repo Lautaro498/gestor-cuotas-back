@@ -7,7 +7,10 @@ import org.universidadJPA.controller.CicloLectivoController;
 import org.universidadJPA.controller.InscripcionController;
 import org.universidadJPA.dto.InscripcionResponseDTO;
 import org.universidadJPA.dto.InscripcionesPorCicloDTO;
+import org.universidadJPA.dto.InscripcionesPorCicloPaginadoDTO;
 import org.universidadJPA.dto.MigrarCicloLectivoDTO;
+import org.universidadJPA.dto.PageRequest;
+import org.universidadJPA.dto.PaginaDTO;
 import org.universidadJPA.entities.Alumno;
 import org.universidadJPA.entities.CicloLectivo;
 import org.universidadJPA.entities.Inscripcion;
@@ -88,7 +91,7 @@ public class InscripcionServlet extends ServletGenerico<Inscripcion, Inscripcion
         String cicloIdParam = req.getParameter("cicloId");
         String alumnoDniParam = req.getParameter("alumnoDni");
 
-        // Escenario específico 1: GET /api/inscripciones?cicloId=1
+        // Escenario específico 1: GET /api/inscripciones?cicloId=1[&page=1&size=20]
         if ((pathInfo == null || "/".equals(pathInfo)) && cicloIdParam != null) {
             resp.setContentType("application/json");
             resp.setCharacterEncoding("UTF-8");
@@ -103,17 +106,32 @@ public class InscripcionServlet extends ServletGenerico<Inscripcion, Inscripcion
                 CicloLectivo cl = new CicloLectivo();
                 cl.setId(id);
 
-                List<Inscripcion> inscripciones = controller.getInscripcionesByCicloLectivo(cl);
+                PageRequest paginacion = extraerPaginacion(req);
+                if (paginacion != null) {
+                    PaginaDTO<Inscripcion> pagina = controller.getInscripcionesByCicloLectivoPaginado(cl, paginacion);
 
-                CicloLectivo cicloHidratado = cicloLectivoController.findOne(cl);
-                if (cicloHidratado == null) {
-                    throw new IllegalArgumentException("El ciclo lectivo solicitado no existe.");
+                    CicloLectivo cicloHidratado = cicloLectivoController.findOne(cl);
+                    if (cicloHidratado == null) {
+                        throw new IllegalArgumentException("El ciclo lectivo solicitado no existe.");
+                    }
+
+                    InscripcionesPorCicloPaginadoDTO respuesta = new InscripcionesPorCicloPaginadoDTO(cicloHidratado, pagina);
+
+                    resp.setStatus(HttpServletResponse.SC_OK); // 200 OK
+                    resp.getWriter().print(gson.toJson(respuesta));
+                } else {
+                    List<Inscripcion> inscripciones = controller.getInscripcionesByCicloLectivo(cl);
+
+                    CicloLectivo cicloHidratado = cicloLectivoController.findOne(cl);
+                    if (cicloHidratado == null) {
+                        throw new IllegalArgumentException("El ciclo lectivo solicitado no existe.");
+                    }
+
+                    InscripcionesPorCicloDTO respuesta = new InscripcionesPorCicloDTO(cicloHidratado, inscripciones);
+
+                    resp.setStatus(HttpServletResponse.SC_OK); // 200 OK
+                    resp.getWriter().print(gson.toJson(respuesta));
                 }
-
-                InscripcionesPorCicloDTO respuesta = new InscripcionesPorCicloDTO(cicloHidratado, inscripciones);
-
-                resp.setStatus(HttpServletResponse.SC_OK); // 200 OK
-                resp.getWriter().print(gson.toJson(respuesta));
 
             } catch (NumberFormatException e) {
                 resp.setStatus(HttpServletResponse.SC_BAD_REQUEST);
@@ -126,7 +144,7 @@ public class InscripcionServlet extends ServletGenerico<Inscripcion, Inscripcion
             return;
         }
 
-        // Escenario específico 2: GET /api/inscripciones?alumnoDni=42150321
+        // Escenario específico 2: GET /api/inscripciones?alumnoDni=42150321[&page=1&size=20]
         if ((pathInfo == null || "/".equals(pathInfo)) && alumnoDniParam != null) {
             resp.setContentType("application/json");
             resp.setCharacterEncoding("UTF-8");
@@ -141,10 +159,19 @@ public class InscripcionServlet extends ServletGenerico<Inscripcion, Inscripcion
                 Alumno alumnoFiltro = new Alumno();
                 alumnoFiltro.setDni(dni);
 
-                List<Inscripcion> inscripciones = controller.getInscripcionesByAlumno(alumnoFiltro);
+                PageRequest paginacion = extraerPaginacion(req);
+                if (paginacion != null) {
+                    PaginaDTO<?> pagina = controller.getInscripcionesByAlumnoPaginado(alumnoFiltro, paginacion)
+                            .map(this::toResponse);
 
-                resp.setStatus(HttpServletResponse.SC_OK);
-                resp.getWriter().print(gson.toJson(toResponseList(inscripciones)));
+                    resp.setStatus(HttpServletResponse.SC_OK);
+                    resp.getWriter().print(gson.toJson(pagina));
+                } else {
+                    List<Inscripcion> inscripciones = controller.getInscripcionesByAlumno(alumnoFiltro);
+
+                    resp.setStatus(HttpServletResponse.SC_OK);
+                    resp.getWriter().print(gson.toJson(toResponseList(inscripciones)));
+                }
 
             } catch (NumberFormatException e) {
                 resp.setStatus(HttpServletResponse.SC_BAD_REQUEST);

@@ -94,9 +94,12 @@ public class DataCuota extends DataGenerico<Cuota>{
     }
 
     public PaginaDTO<Cuota> getByAlumnoPaginado(Alumno a, PageRequest paginacion) {
+        if (a == null || a.getDni() == null) {
+            throw new IllegalArgumentException("El alumno debe contener un DNI valido.");
+        }
         return ejecutarPaginado(
                 "e.inscripcion.alumno.dni = :dni",
-                "e.vencimiento ASC",
+                "e.vencimiento ASC, e.id ASC",
                 Map.of("dni", a.getDni()),
                 paginacion
         );

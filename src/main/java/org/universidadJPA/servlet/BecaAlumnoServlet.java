@@ -5,6 +5,8 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import org.universidadJPA.controller.BecaAlumnoController;
 import org.universidadJPA.dto.BecaAlumnoResponseDTO;
+import org.universidadJPA.dto.PageRequest;
+import org.universidadJPA.dto.PaginaDTO;
 import org.universidadJPA.entities.Alumno;
 import org.universidadJPA.entities.BecaAlumno;
 
@@ -31,7 +33,7 @@ public class BecaAlumnoServlet extends ServletGenerico<BecaAlumno, BecaAlumnoCon
         String pathInfo = req.getPathInfo();
         String dniParam = req.getParameter("alumnoDni");
 
-        // Escenario especifico: GET /api/becaalumno?alumnoDni=42150321
+        // Escenario especifico: GET /api/becaalumno?alumnoDni=42150321[&page=1&size=20]
         if ((pathInfo == null || "/".equals(pathInfo)) && dniParam != null) {
             resp.setContentType("application/json");
             resp.setCharacterEncoding("UTF-8");
@@ -46,10 +48,19 @@ public class BecaAlumnoServlet extends ServletGenerico<BecaAlumno, BecaAlumnoCon
                 Alumno alumnoFiltro = new Alumno();
                 alumnoFiltro.setDni(dni);
 
-                List<BecaAlumno> becas = controller.getBecasByAlumno(alumnoFiltro);
+                PageRequest paginacion = extraerPaginacion(req);
+                if (paginacion != null) {
+                    PaginaDTO<?> pagina = controller.getBecasByAlumnoPaginado(alumnoFiltro, paginacion)
+                            .map(this::toResponse);
 
-                resp.setStatus(HttpServletResponse.SC_OK);
-                resp.getWriter().print(gson.toJson(toResponseList(becas)));
+                    resp.setStatus(HttpServletResponse.SC_OK);
+                    resp.getWriter().print(gson.toJson(pagina));
+                } else {
+                    List<BecaAlumno> becas = controller.getBecasByAlumno(alumnoFiltro);
+
+                    resp.setStatus(HttpServletResponse.SC_OK);
+                    resp.getWriter().print(gson.toJson(toResponseList(becas)));
+                }
 
             } catch (NumberFormatException e) {
                 resp.setStatus(HttpServletResponse.SC_BAD_REQUEST);

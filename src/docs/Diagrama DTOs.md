@@ -92,6 +92,12 @@ classDiagram
             -List~InscripcionItemDTO~ inscripciones
         }
 
+        class InscripcionesPorCicloPaginadoDTO {
+            <<Container DTO>>
+            -CicloLectivoResponseDTO cicloLectivo
+            -PaginaDTO~InscripcionItemDTO~ inscripciones
+        }
+
         class InscripcionItemDTO {
             <<Item DTO>>
             -Integer id
@@ -117,6 +123,28 @@ classDiagram
         }
     }
 
+    namespace Paginacion {
+        class PaginaDTO~T~ {
+            <<Generic Response DTO>>
+            -List~T~ data
+            -int page
+            -int size
+            -long totalElements
+            -int totalPages
+            +map(Function~T, R~) PaginaDTO~R~
+        }
+
+        class PageRequest {
+            <<Internal Value Object>>
+            +int DEFAULT_PAGE = 1
+            +int DEFAULT_SIZE = 20
+            +int MAX_SIZE = 100
+            -int page
+            -int size
+            +getOffset() int
+        }
+    }
+
     namespace Entrada_Operaciones {
         class GenerarCuotasDTO {
             <<Request DTO>>
@@ -136,6 +164,8 @@ classDiagram
 
     InscripcionesPorCicloDTO "1" *-- "1" CicloLectivoResponseDTO : cicloLectivo
     InscripcionesPorCicloDTO "1" *-- "0..*" InscripcionItemDTO : inscripciones
+    InscripcionesPorCicloPaginadoDTO "1" *-- "1" CicloLectivoResponseDTO : cicloLectivo
+    InscripcionesPorCicloPaginadoDTO "1" *-- "1" PaginaDTO : inscripciones
     CuotaResponseDTO "1" *-- "0..*" PagoItemDTO : pagos (si existen)
     PagosPorCuotaDTO "1" *-- "0..*" PagoItemDTO : pagos
 ```
@@ -146,9 +176,12 @@ classDiagram
 
 | DTO | Rol | Endpoints donde se utiliza |
 | :--- | :--- | :--- |
-| `CicloLectivoResponseDTO` | Salida | `GET /api/ciclos`, `GET /api/ciclos/{id}`, `POST /api/ciclos`, `PUT /api/ciclos`, cabecera en `InscripcionesPorCicloDTO` |
+| `PaginaDTO<T>` | Salida (paginada) | Todos los `GET` de colección cuando se envía `?page` y/o `?size`, incluyendo `?apellido` (`/api/alumnos`) y `?alumnoDni` (`/api/inscripciones`, `/api/becaalumno`, `/api/cuotas`) |
+| `PageRequest` | Interno (no serializado) | Validación y transporte de `page`/`size` (`1..100`) desde `ServletGenerico.extraerPaginacion` hacia Controllers y DAOs |
+| `CicloLectivoResponseDTO` | Salida | `GET /api/ciclos`, `GET /api/ciclos/{id}`, `POST /api/ciclos`, `PUT /api/ciclos`, cabecera en `InscripcionesPorCicloDTO` e `InscripcionesPorCicloPaginadoDTO` |
 | `InscripcionResponseDTO` | Salida | `GET /api/inscripciones`, `GET /api/inscripciones/{id}`, `GET /api/inscripciones?alumnoDni={dni}`, `POST /api/inscripciones`, `PUT /api/inscripciones`, `POST /api/inscripciones/migracion` |
-| `InscripcionesPorCicloDTO` + `InscripcionItemDTO` | Salida (agrupada) | `GET /api/inscripciones?cicloId={id}` |
+| `InscripcionesPorCicloDTO` + `InscripcionItemDTO` | Salida (agrupada) | `GET /api/inscripciones?cicloId={id}` (sin paginación) |
+| `InscripcionesPorCicloPaginadoDTO` + `InscripcionItemDTO` | Salida (agrupada paginada) | `GET /api/inscripciones?cicloId={id}&page={p}&size={s}` |
 | `BecaAlumnoResponseDTO` | Salida | `GET /api/becaalumno`, `GET /api/becaalumno/{id}`, `GET /api/becaalumno?alumnoDni={dni}`, `POST /api/becaalumno`, `PUT /api/becaalumno` |
 | `CuotaResponseDTO` | Salida | `GET /api/cuotas`, `GET /api/cuotas/{id}`, `GET /api/cuotas?alumnoDni={dni}`, `POST /api/cuotas`, `PUT /api/cuotas`, `POST /api/cuotas/generar` |
 | `PagoResponseDTO` | Salida | `GET /api/pagos`, `GET /api/pagos/{id}`, `POST /api/pagos` |
@@ -162,8 +195,9 @@ classDiagram
 
 | Tipo Java | JSON | TypeScript (Angular) |
 | :--- | :--- | :--- |
-| `Integer`, `BigDecimal` | `number` | `number` |
+| `Integer`, `int`, `long`, `BigDecimal` | `number` | `number` |
 | `String` | `string` | `string` |
 | `Boolean` | `boolean` | `boolean` |
 | `LocalDate` | `string` (`"YYYY-MM-DD"`) | `string` |
 | `List<T>` | `array` | `T[]` |
+| `PaginaDTO<T>` | `object` (`data`, `page`, `size`, `totalElements`, `totalPages`) | `PaginaDTO<T>` |

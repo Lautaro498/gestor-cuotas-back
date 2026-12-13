@@ -6,6 +6,7 @@ info:
     Documentacion REST de la API del sistema de gestion academica y arancelaria (Jakarta Servlets + JPA/Hibernate + Gson).
     Todos los endpoints reciben y devuelven JSON serializado exclusivamente sobre los atributos anotados con @Expose.
     Nota sobre DELETE: Dado que ServletGenerico deserializa el cuerpo de la peticion para obtener el ID, las operaciones DELETE requieren enviar el objeto identificador en el body (por ejemplo, {"id": 1} o {"dni": 42150321}).
+    Nota sobre paginacion (retrocompatible): Los endpoints GET de coleccion (incluidos los filtros ?apellido, ?cicloId y ?alumnoDni) aceptan los query params opcionales page (>= 1, default 1) y size (1..100, default 20). Si se omiten ambos, devuelven el arreglo/objeto clasico; si se envia al menos uno, devuelven PaginaDTO (o InscripcionesPorCicloPaginadoDTO en ?cicloId).
 servers:
   - url: http://localhost:8080/universidad
     description: Servidor local Tomcat (Contexto /universidad)
@@ -29,30 +30,44 @@ tags:
     description: Gestion individual y generacion masiva de cuotas con calculo automatico de becas
   - name: Pagos
     description: Registro y consulta de pagos imputados a cuotas
+  - name: Auth
+    description: Autenticacion y emision de tokens JWT
+  - name: Usuarios
+    description: Gestion de cuentas de usuario y roles (DIRECTOR, SECRETARIO, ALUMNO_PADRE)
 
 paths:
   /api/alumnos:
     get:
       tags:
         - Alumnos
-      summary: Lista todos los alumnos o filtra por apellido
+      summary: Lista todos los alumnos o filtra por apellido (con paginacion opcional)
       parameters:
         - name: apellido
           in: query
           required: false
-          description: Filtro parcial por apellido (LIKE %apellido%). Si se omite, devuelve todos los alumnos.
+          description: Filtro parcial por apellido (LIKE %apellido%; case-insensitive en modo paginado). Si se omite, devuelve todos los alumnos.
           schema:
             type: string
             example: Fernandez
+        - $ref: '#/components/parameters/PageParam'
+        - $ref: '#/components/parameters/SizeParam'
       responses:
         '200':
-          description: Listado de alumnos
+          description: Listado de alumnos (Alumno[] o PaginaAlumno si se envia page/size, ordenados por apellido, nombre y dni ASC)
           content:
             application/json:
               schema:
-                type: array
-                items:
-                  $ref: '#/components/schemas/Alumno'
+                oneOf:
+                  - type: array
+                    items:
+                      $ref: '#/components/schemas/Alumno'
+                  - $ref: '#/components/schemas/PaginaAlumno'
+        '400':
+          description: Parametro page o size invalido
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
         '500':
           description: Error interno del servidor
           content:
@@ -159,16 +174,27 @@ paths:
     get:
       tags:
         - AniosLectivos
-      summary: Lista todos los anios lectivos
+      summary: Lista todos los anios lectivos (con paginacion opcional)
+      parameters:
+        - $ref: '#/components/parameters/PageParam'
+        - $ref: '#/components/parameters/SizeParam'
       responses:
         '200':
-          description: Listado de anios lectivos
+          description: Listado de anios lectivos (AnioLectivoResponse[] o PaginaAnioLectivo si se envia page/size)
           content:
             application/json:
               schema:
-                type: array
-                items:
-                  $ref: '#/components/schemas/AnioLectivoResponse'
+                oneOf:
+                  - type: array
+                    items:
+                      $ref: '#/components/schemas/AnioLectivoResponse'
+                  - $ref: '#/components/schemas/PaginaAnioLectivo'
+        '400':
+          description: Parametro page o size invalido
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
     post:
       tags:
         - AniosLectivos
@@ -271,16 +297,27 @@ paths:
     get:
       tags:
         - Cursos
-      summary: Lista todos los cursos
+      summary: Lista todos los cursos (con paginacion opcional)
+      parameters:
+        - $ref: '#/components/parameters/PageParam'
+        - $ref: '#/components/parameters/SizeParam'
       responses:
         '200':
-          description: Listado de cursos
+          description: Listado de cursos (CursoResponse[] o PaginaCurso si se envia page/size)
           content:
             application/json:
               schema:
-                type: array
-                items:
-                  $ref: '#/components/schemas/CursoResponse'
+                oneOf:
+                  - type: array
+                    items:
+                      $ref: '#/components/schemas/CursoResponse'
+                  - $ref: '#/components/schemas/PaginaCurso'
+        '400':
+          description: Parametro page o size invalido
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
     post:
       tags:
         - Cursos
@@ -382,17 +419,28 @@ paths:
     get:
       tags:
         - CiclosLectivos
-      summary: Lista todos los ciclos lectivos
+      summary: Lista todos los ciclos lectivos (con paginacion opcional)
       description: Incluye el campo calculado cantidadAlumnos mediante @Formula de Hibernate.
+      parameters:
+        - $ref: '#/components/parameters/PageParam'
+        - $ref: '#/components/parameters/SizeParam'
       responses:
         '200':
-          description: Listado de ciclos lectivos
+          description: Listado de ciclos lectivos (CicloLectivoResponse[] o PaginaCicloLectivo si se envia page/size)
           content:
             application/json:
               schema:
-                type: array
-                items:
-                  $ref: '#/components/schemas/CicloLectivoResponse'
+                oneOf:
+                  - type: array
+                    items:
+                      $ref: '#/components/schemas/CicloLectivoResponse'
+                  - $ref: '#/components/schemas/PaginaCicloLectivo'
+        '400':
+          description: Parametro page o size invalido
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
     post:
       tags:
         - CiclosLectivos
@@ -494,25 +542,27 @@ paths:
     get:
       tags:
         - Inscripciones
-      summary: Lista todas las inscripciones o filtra por ciclo lectivo o DNI de alumno
+      summary: Lista todas las inscripciones o filtra por ciclo lectivo o DNI de alumno (con paginacion opcional)
       parameters:
         - name: cicloId
           in: query
           required: false
-          description: Si se especifica, devuelve InscripcionesPorCicloDTO con los datos del ciclo y el listado liviano de alumnos inscriptos activos.
+          description: Si se especifica, devuelve InscripcionesPorCicloDTO (o InscripcionesPorCicloPaginadoDTO si se envia page/size) con los datos del ciclo y los alumnos inscriptos activos ordenados por apellido, nombre e id.
           schema:
             type: integer
             example: 1
         - name: alumnoDni
           in: query
           required: false
-          description: Si se especifica (sin cicloId), devuelve InscripcionResponse[] del alumno ordenadas por fechaInscripcion descendente.
+          description: Si se especifica (sin cicloId), devuelve InscripcionResponse[] (o PaginaInscripcion si se envia page/size) del alumno ordenadas por fechaInscripcion DESC, id DESC.
           schema:
             type: integer
             example: 42150321
+        - $ref: '#/components/parameters/PageParam'
+        - $ref: '#/components/parameters/SizeParam'
       responses:
         '200':
-          description: Listado de inscripciones (sin filtros o con alumnoDni) o resumen InscripcionesPorCicloDTO (con cicloId)
+          description: Listado de inscripciones (sin filtros o con alumnoDni; arreglo o PaginaInscripcion) o resumen por ciclo (InscripcionesPorCicloDTO o InscripcionesPorCicloPaginadoDTO)
           content:
             application/json:
               schema:
@@ -520,9 +570,11 @@ paths:
                   - type: array
                     items:
                       $ref: '#/components/schemas/InscripcionResponse'
+                  - $ref: '#/components/schemas/PaginaInscripcion'
                   - $ref: '#/components/schemas/InscripcionesPorCicloDTO'
+                  - $ref: '#/components/schemas/InscripcionesPorCicloPaginadoDTO'
         '400':
-          description: Parametro cicloId o alumnoDni invalido, o ciclo/alumno inexistente
+          description: Parametro cicloId, alumnoDni, page o size invalido, o ciclo/alumno inexistente
           content:
             application/json:
               schema:
@@ -662,16 +714,27 @@ paths:
     get:
       tags:
         - Becas
-      summary: Lista todos los tipos de beca
+      summary: Lista todos los tipos de beca (con paginacion opcional)
+      parameters:
+        - $ref: '#/components/parameters/PageParam'
+        - $ref: '#/components/parameters/SizeParam'
       responses:
         '200':
-          description: Listado de becas
+          description: Listado de becas (BecaResponse[] o PaginaBeca si se envia page/size)
           content:
             application/json:
               schema:
-                type: array
-                items:
-                  $ref: '#/components/schemas/BecaResponse'
+                oneOf:
+                  - type: array
+                    items:
+                      $ref: '#/components/schemas/BecaResponse'
+                  - $ref: '#/components/schemas/PaginaBeca'
+        '400':
+          description: Parametro page o size invalido
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
     post:
       tags:
         - Becas
@@ -773,26 +836,30 @@ paths:
     get:
       tags:
         - BecaAlumno
-      summary: Lista todas las asignaciones de becas a alumnos o filtra por DNI del alumno
+      summary: Lista todas las asignaciones de becas a alumnos o filtra por DNI del alumno (con paginacion opcional)
       parameters:
         - name: alumnoDni
           in: query
           required: false
-          description: Si se especifica, devuelve las becas asignadas al alumno ordenadas por fechaDesde descendente.
+          description: Si se especifica, devuelve las becas asignadas al alumno ordenadas por fechaDesde DESC, id DESC (soporta page/size).
           schema:
             type: integer
             example: 42150321
+        - $ref: '#/components/parameters/PageParam'
+        - $ref: '#/components/parameters/SizeParam'
       responses:
         '200':
-          description: Listado de becas asignadas
+          description: Listado de becas asignadas (BecaAlumnoResponse[] o PaginaBecaAlumno si se envia page/size)
           content:
             application/json:
               schema:
-                type: array
-                items:
-                  $ref: '#/components/schemas/BecaAlumnoResponse'
+                oneOf:
+                  - type: array
+                    items:
+                      $ref: '#/components/schemas/BecaAlumnoResponse'
+                  - $ref: '#/components/schemas/PaginaBecaAlumno'
         '400':
-          description: Parametro alumnoDni invalido o alumno inexistente
+          description: Parametro alumnoDni, page o size invalido, o alumno inexistente
           content:
             application/json:
               schema:
@@ -900,26 +967,30 @@ paths:
     get:
       tags:
         - Cuotas
-      summary: Lista todas las cuotas registradas o filtra por DNI del alumno
+      summary: Lista todas las cuotas registradas o filtra por DNI del alumno (con paginacion opcional)
       parameters:
         - name: alumnoDni
           in: query
           required: false
-          description: Si se especifica, devuelve las cuotas del alumno ordenadas por vencimiento ascendente.
+          description: Si se especifica, devuelve las cuotas del alumno ordenadas por vencimiento ASC, id ASC (soporta page/size).
           schema:
             type: integer
             example: 42150321
+        - $ref: '#/components/parameters/PageParam'
+        - $ref: '#/components/parameters/SizeParam'
       responses:
         '200':
-          description: Listado de cuotas
+          description: Listado de cuotas (CuotaResponse[] o PaginaCuota si se envia page/size)
           content:
             application/json:
               schema:
-                type: array
-                items:
-                  $ref: '#/components/schemas/CuotaResponse'
+                oneOf:
+                  - type: array
+                    items:
+                      $ref: '#/components/schemas/CuotaResponse'
+                  - $ref: '#/components/schemas/PaginaCuota'
         '400':
-          description: Parametro alumnoDni invalido o alumno inexistente
+          description: Parametro alumnoDni, page o size invalido, o alumno inexistente
           content:
             application/json:
               schema:
@@ -1060,18 +1131,20 @@ paths:
     get:
       tags:
         - Pagos
-      summary: Lista todos los pagos o consulta los pagos de una cuota especifica
+      summary: Lista todos los pagos (con paginacion opcional) o consulta los pagos de una cuota especifica
       parameters:
         - name: cuotaId
           in: query
           required: false
-          description: Si se especifica, devuelve PagosPorCuotaDTO con los pagos ordenados por fecha ascendente.
+          description: Si se especifica, devuelve PagosPorCuotaDTO con los pagos ordenados por fecha ascendente (sin paginacion).
           schema:
             type: integer
             example: 1
+        - $ref: '#/components/parameters/PageParam'
+        - $ref: '#/components/parameters/SizeParam'
       responses:
         '200':
-          description: Listado general de pagos (sin cuotaId) o resumen PagosPorCuotaDTO (con cuotaId)
+          description: Listado general de pagos (PagoResponse[] o PaginaPago si se envia page/size, ordenados por fecha DESC, id DESC) o resumen PagosPorCuotaDTO (con cuotaId)
           content:
             application/json:
               schema:
@@ -1079,9 +1152,10 @@ paths:
                   - type: array
                     items:
                       $ref: '#/components/schemas/PagoResponse'
+                  - $ref: '#/components/schemas/PaginaPago'
                   - $ref: '#/components/schemas/PagosPorCuotaDTO'
         '400':
-          description: Parametro cuotaId no numerico
+          description: Parametro cuotaId, page o size invalido
           content:
             application/json:
               schema:
@@ -1161,7 +1235,235 @@ paths:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
 
+  /api/alumnos/mis-alumnos:
+    get:
+      tags:
+        - Alumnos
+      summary: Lista los alumnos vinculados al usuario autenticado
+      description: Obtiene el usuarioId inyectado en el request por AuthFilter y devuelve los alumnos asociados a esa cuenta.
+      responses:
+        '200':
+          description: Lista de alumnos vinculados
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Alumno'
+        '401':
+          description: Usuario no autenticado
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+  /api/alumnos/{dni}/usuario:
+    put:
+      tags:
+        - Alumnos
+      summary: Vincula o desvincula una cuenta de usuario a un alumno
+      parameters:
+        - name: dni
+          in: path
+          required: true
+          schema:
+            type: integer
+            example: 42150321
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/VincularUsuarioAlumnoDTO'
+      responses:
+        '200':
+          description: Alumno actualizado con la cuenta vinculada o desvinculada
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Alumno'
+        '400':
+          description: Alumno o usuario inexistente, DNI invalido o JSON mal formado
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+  /api/auth/login:
+    post:
+      tags:
+        - Auth
+      summary: Autentica un usuario y devuelve un token JWT
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LoginDTO'
+      responses:
+        '200':
+          description: Login exitoso
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LoginResponseDTO'
+        '400':
+          description: Email o contrasena faltantes o JSON invalido
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '401':
+          description: Credenciales invalidas o usuario inactivo
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+  /api/usuarios:
+    get:
+      tags:
+        - Usuarios
+      summary: Lista todos los usuarios (con paginacion opcional)
+      parameters:
+        - $ref: '#/components/parameters/PageParam'
+        - $ref: '#/components/parameters/SizeParam'
+      responses:
+        '200':
+          description: Lista de usuarios (sin passwordHash) o respuesta paginada si se envia page o size
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - type: array
+                    items:
+                      $ref: '#/components/schemas/Usuario'
+                  - $ref: '#/components/schemas/PaginaUsuario'
+        '400':
+          description: Parametros de paginacion invalidos
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+    post:
+      tags:
+        - Usuarios
+      summary: Crea una nueva cuenta de usuario (hashea la contrasena con BCrypt)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CrearUsuarioDTO'
+      responses:
+        '201':
+          description: Usuario creado exitosamente
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Usuario'
+        '400':
+          description: Email duplicado, rol invalido o campos obligatorios faltantes
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+    put:
+      tags:
+        - Usuarios
+      summary: Actualiza email, rol y estado activo de un usuario (preserva passwordHash)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Usuario'
+      responses:
+        '200':
+          description: Usuario actualizado
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Usuario'
+        '400':
+          description: Usuario inexistente o email duplicado
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+    delete:
+      tags:
+        - Usuarios
+      summary: Elimina un usuario por ID (enviado en el body)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/IdRef'
+      responses:
+        '200':
+          description: Usuario eliminado
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MensajeResponse'
+        '400':
+          description: Error al eliminar
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+  /api/usuarios/{id}:
+    get:
+      tags:
+        - Usuarios
+      summary: Obtiene un usuario por ID
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+            example: 1
+      responses:
+        '200':
+          description: Usuario encontrado
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Usuario'
+        '404':
+          description: Registro no encontrado
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
 components:
+  parameters:
+    PageParam:
+      name: page
+      in: query
+      required: false
+      description: Numero de pagina (base 1). Si se envia page o size, la respuesta se devuelve paginada (PaginaDTO). Por defecto 1.
+      schema:
+        type: integer
+        minimum: 1
+        default: 1
+        example: 1
+    SizeParam:
+      name: size
+      in: query
+      required: false
+      description: Cantidad de registros por pagina (entre 1 y 100). Si se envia page o size, la respuesta se devuelve paginada (PaginaDTO). Por defecto 20.
+      schema:
+        type: integer
+        minimum: 1
+        maximum: 100
+        default: 20
+        example: 20
   schemas:
     IdRef:
       type: object
@@ -1779,3 +2081,224 @@ components:
           example:
             - 42150321
             - 43900112
+
+    PaginaMeta:
+      type: object
+      properties:
+        page:
+          type: integer
+          minimum: 1
+          example: 1
+        size:
+          type: integer
+          minimum: 1
+          maximum: 100
+          example: 20
+        totalElements:
+          type: integer
+          format: int64
+          example: 42
+        totalPages:
+          type: integer
+          example: 3
+
+    PaginaAlumno:
+      allOf:
+        - $ref: '#/components/schemas/PaginaMeta'
+        - type: object
+          properties:
+            data:
+              type: array
+              items:
+                $ref: '#/components/schemas/Alumno'
+
+    PaginaAnioLectivo:
+      allOf:
+        - $ref: '#/components/schemas/PaginaMeta'
+        - type: object
+          properties:
+            data:
+              type: array
+              items:
+                $ref: '#/components/schemas/AnioLectivoResponse'
+
+    PaginaCurso:
+      allOf:
+        - $ref: '#/components/schemas/PaginaMeta'
+        - type: object
+          properties:
+            data:
+              type: array
+              items:
+                $ref: '#/components/schemas/CursoResponse'
+
+    PaginaCicloLectivo:
+      allOf:
+        - $ref: '#/components/schemas/PaginaMeta'
+        - type: object
+          properties:
+            data:
+              type: array
+              items:
+                $ref: '#/components/schemas/CicloLectivoResponse'
+
+    PaginaInscripcion:
+      allOf:
+        - $ref: '#/components/schemas/PaginaMeta'
+        - type: object
+          properties:
+            data:
+              type: array
+              items:
+                $ref: '#/components/schemas/InscripcionResponse'
+
+    PaginaInscripcionItem:
+      allOf:
+        - $ref: '#/components/schemas/PaginaMeta'
+        - type: object
+          properties:
+            data:
+              type: array
+              items:
+                $ref: '#/components/schemas/InscripcionItemDTO'
+
+    InscripcionesPorCicloPaginadoDTO:
+      type: object
+      properties:
+        cicloLectivo:
+          $ref: '#/components/schemas/CicloLectivoResponse'
+        inscripciones:
+          $ref: '#/components/schemas/PaginaInscripcionItem'
+
+    PaginaBeca:
+      allOf:
+        - $ref: '#/components/schemas/PaginaMeta'
+        - type: object
+          properties:
+            data:
+              type: array
+              items:
+                $ref: '#/components/schemas/BecaResponse'
+
+    PaginaBecaAlumno:
+      allOf:
+        - $ref: '#/components/schemas/PaginaMeta'
+        - type: object
+          properties:
+            data:
+              type: array
+              items:
+                $ref: '#/components/schemas/BecaAlumnoResponse'
+
+    PaginaCuota:
+      allOf:
+        - $ref: '#/components/schemas/PaginaMeta'
+        - type: object
+          properties:
+            data:
+              type: array
+              items:
+                $ref: '#/components/schemas/CuotaResponse'
+
+    PaginaPago:
+      allOf:
+        - $ref: '#/components/schemas/PaginaMeta'
+        - type: object
+          properties:
+            data:
+              type: array
+              items:
+                $ref: '#/components/schemas/PagoResponse'
+
+    Rol:
+      type: string
+      enum:
+        - DIRECTOR
+        - SECRETARIO
+        - ALUMNO_PADRE
+      example: DIRECTOR
+
+    Usuario:
+      type: object
+      properties:
+        id:
+          type: integer
+          example: 1
+        email:
+          type: string
+          format: email
+          example: director@universidad.edu
+        rol:
+          $ref: '#/components/schemas/Rol'
+        activo:
+          type: boolean
+          example: true
+
+    CrearUsuarioDTO:
+      type: object
+      required:
+        - email
+        - password
+        - rol
+      properties:
+        email:
+          type: string
+          format: email
+          example: secretario@universidad.edu
+        password:
+          type: string
+          format: password
+          example: sec123
+        rol:
+          $ref: '#/components/schemas/Rol'
+        activo:
+          type: boolean
+          default: true
+          example: true
+
+    LoginDTO:
+      type: object
+      required:
+        - email
+        - password
+      properties:
+        email:
+          type: string
+          format: email
+          example: director@universidad.edu
+        password:
+          type: string
+          format: password
+          example: admin123
+
+    LoginResponseDTO:
+      type: object
+      properties:
+        token:
+          type: string
+          example: eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...
+        email:
+          type: string
+          format: email
+          example: director@universidad.edu
+        rol:
+          $ref: '#/components/schemas/Rol'
+
+    VincularUsuarioAlumnoDTO:
+      type: object
+      properties:
+        usuarioId:
+          type: integer
+          nullable: true
+          description: ID del usuario a vincular, o null para desvincular
+          example: 3
+
+    PaginaUsuario:
+      allOf:
+        - $ref: '#/components/schemas/PaginaMeta'
+        - type: object
+          properties:
+            data:
+              type: array
+              items:
+                $ref: '#/components/schemas/Usuario'

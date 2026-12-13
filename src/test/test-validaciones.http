@@ -1,13 +1,18 @@
 @baseUrl = http://localhost:8080/universidad/api
+@alumnoDni = 40123456
+
+### ==========================================
+### VALIDACIONES DE NEGOCIO Y CASOS BORDE
+### ==========================================
 
 ### [TEST 1] AnioLectivo - Debe FALLAR (400) porque inicio > fin
 POST {{baseUrl}}/anioslectivos
 Content-Type: application/json
 
 {
-  "anio": 2027,
-  "fechaInicio": "2027-12-15",
-  "fechaFin": "2027-03-01"
+  "anio": 2028,
+  "fechaInicio": "2028-12-15",
+  "fechaFin": "2028-03-01"
 }
 
 ### [TEST 2] AnioLectivo - Debe PASAR (201)
@@ -15,9 +20,9 @@ POST {{baseUrl}}/anioslectivos
 Content-Type: application/json
 
 {
-  "anio": 2027,
-  "fechaInicio": "2027-03-01",
-  "fechaFin": "2027-12-15"
+  "anio": 2028,
+  "fechaInicio": "2028-03-01",
+  "fechaFin": "2028-12-15"
 }
 
 ### [TEST 3] Beca - Debe FALLAR (400) descuento fuera de rango
@@ -26,7 +31,8 @@ Content-Type: application/json
 
 {
   "tipo": "Invalida",
-  "descuento": 150.0
+  "descuento": 150.00,
+  "descripcion": "Prueba de descuento fuera de rango"
 }
 
 ### [TEST 4] Beca - Debe FALLAR (400) sin descuento (no debe tirar NPE)
@@ -34,21 +40,35 @@ POST {{baseUrl}}/becas
 Content-Type: application/json
 
 {
-  "tipo": "Sin descuento"
+  "tipo": "Sin descuento",
+  "descripcion": "Prueba sin descuento"
 }
 
-### [TEST 5] BecaAlumno - Debe FALLAR (400) fechaHasta < fechaDesde
+### [TEST 5] Beca - Debe PASAR (201) con todos los campos
+POST {{baseUrl}}/becas
+Content-Type: application/json
+
+{
+  "tipo": "Merito Academico",
+  "descuento": 30.00,
+  "descripcion": "Beca por promedio destacado"
+}
+
+### [TEST 6] BecaAlumno - Debe FALLAR (400) fechaHasta < fechaDesde
 POST {{baseUrl}}/becaalumno
 Content-Type: application/json
 
 {
-  "alumno": { "dni": 42150321 },
+  "alumno": { "dni": {{alumnoDni}} },
   "beca": { "id": 1 },
+  "detalle": "Prueba de rango invalido",
+  "motivoAutorizado": "Test",
+  "nombreAutorizador": "Secretaria",
   "fechaDesde": "2026-12-01",
   "fechaHasta": "2026-11-01"
 }
 
-### [TEST 6] Cuota - Debe FALLAR (400) mes invalido (valida que CuotaServlet use CuotaController)
+### [TEST 7] Cuota - Debe FALLAR (400) mes invalido (valida que CuotaServlet use CuotaController)
 POST {{baseUrl}}/cuotas
 Content-Type: application/json
 
@@ -59,7 +79,7 @@ Content-Type: application/json
   "vencimiento": "2026-12-10"
 }
 
-### [TEST 7] Cuota - Debe PASAR (201) calculando descuento e importe automaticamente
+### [TEST 8] Cuota - Debe PASAR (201) calculando descuento e importe automaticamente
 POST {{baseUrl}}/cuotas
 Content-Type: application/json
 
@@ -67,47 +87,99 @@ Content-Type: application/json
   "inscripcion": { "id": 2 },
   "mes": 8,
   "importeBase": 60000.00,
-  "vencimiento": "2026-12-10",
-  "codigoPago": "CUO-2026-12-TEST"
+  "vencimiento": "2026-08-25",
+  "codigoPago": "CUO-2026-08-TEST"
 }
 
-### [TEST 8] Pago - Debe FALLAR (400) fecha futura
+### [TEST 9] Pago - Debe FALLAR (400) fecha futura
 POST {{baseUrl}}/pagos
 Content-Type: application/json
 
 {
   "cuota": { "id": 1 },
   "fecha": "2099-01-01",
-  "formaPago": "Efectivo",
+  "formaPago": "EFECTIVO",
   "importe": 1000.00
 }
 
-### [TEST 9] Pago - Debe FALLAR (400) inmutabilidad en PUT
+### [TEST 10] Pago - Debe FALLAR (400) inmutabilidad en PUT
 PUT {{baseUrl}}/pagos
 Content-Type: application/json
 
 {
   "id": 1,
-  "formaPago": "Efectivo",
+  "formaPago": "EFECTIVO",
   "importe": 500.00
 }
 
-### [TEST 10] Pago - Consultar DTO agrupado por cuota
+### [TEST 11] Pago - Debe FALLAR (400) inmutabilidad en DELETE
+DELETE {{baseUrl}}/pagos
+Content-Type: application/json
+
+{
+  "id": 1
+}
+
+### [TEST 12] Pago - Consultar DTO agrupado por cuota
 GET {{baseUrl}}/pagos?cuotaId=1
 Accept: application/json
 
-### [TEST 11] BecaAlumno - Verificar BecaAlumnoResponseDTO plano (alumnoDni, becaId, becaTipo, becaDescuento)
+### [TEST 13] BecaAlumno - Verificar BecaAlumnoResponseDTO plano (alumnoDni, becaId, becaTipo, becaDescuento)
 GET {{baseUrl}}/becaalumno
 Accept: application/json
 
-### [TEST 12] BecaAlumno - Filtrar becas asignadas por DNI de alumno
-GET {{baseUrl}}/becaalumno?alumnoDni=42150321
+### [TEST 14] BecaAlumno - Filtrar becas asignadas por DNI de alumno
+GET {{baseUrl}}/becaalumno?alumnoDni={{alumnoDni}}
 Accept: application/json
 
-### [TEST 13] Inscripciones - Verificar InscripcionResponseDTO plano (alumnoDni, cicloLectivoId)
+### [TEST 15] BecaAlumno - Filtrar becas por alumno PAGINADO (PaginaDTO<BecaAlumnoResponseDTO>)
+GET {{baseUrl}}/becaalumno?alumnoDni={{alumnoDni}}&page=1&size=10
+Accept: application/json
+
+### [TEST 16] Inscripciones - Verificar InscripcionResponseDTO plano (alumnoDni, cicloLectivoId)
 GET {{baseUrl}}/inscripciones
 Accept: application/json
 
-### [TEST 14] Inscripciones - Filtrar inscripciones por DNI de alumno
-GET {{baseUrl}}/inscripciones?alumnoDni=42150321
+### [TEST 17] Inscripciones - Filtrar inscripciones por DNI de alumno
+GET {{baseUrl}}/inscripciones?alumnoDni={{alumnoDni}}
 Accept: application/json
+
+### [TEST 18] Alumnos - Listado general PAGINADO (PaginaDTO<Alumno>)
+GET {{baseUrl}}/alumnos?page=1&size=10
+Accept: application/json
+
+### [TEST 19] Alumnos - Filtro por apellido PAGINADO (case-insensitive)
+GET {{baseUrl}}/alumnos?apellido=bran&page=1&size=10
+Accept: application/json
+
+### [TEST 20] Paginacion - Debe FALLAR (400) cuando page < 1
+GET {{baseUrl}}/alumnos?page=0&size=10
+Accept: application/json
+
+### [TEST 21] Paginacion - Debe FALLAR (400) cuando size > 100
+GET {{baseUrl}}/cuotas?alumnoDni={{alumnoDni}}&page=1&size=150
+Accept: application/json
+
+### [TEST 22] Usuarios - Debe FALLAR (400) cuando falta rol o password
+POST {{baseUrl}}/usuarios
+Content-Type: application/json
+
+{
+  "email": "incompleto@universidad.edu"
+}
+
+### [TEST 23] Auth - Debe FALLAR (400) cuando faltan credenciales
+POST {{baseUrl}}/auth/login
+Content-Type: application/json
+
+{
+  "email": ""
+}
+
+### [TEST 24] Alumno-Usuario - Debe FALLAR (400) al vincular usuario inexistente
+PUT {{baseUrl}}/alumnos/{{alumnoDni}}/usuario
+Content-Type: application/json
+
+{
+  "usuarioId": 99999
+}

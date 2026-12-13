@@ -1,16 +1,22 @@
 package org.universidadJPA.controller;
 
 import org.universidadJPA.data.DataAlumno;
+import org.universidadJPA.data.DataUsuario;
+import org.universidadJPA.dto.PageRequest;
+import org.universidadJPA.dto.PaginaDTO;
 import org.universidadJPA.entities.Alumno;
+import org.universidadJPA.entities.Usuario;
 
 import java.time.LocalDate;
 import java.util.List;
 
 public final class AlumnoController extends ControllerGenerico<Alumno, DataAlumno> {
 
+    private final DataUsuario usuarioDao;
 
     public AlumnoController() {
         super(new DataAlumno());
+        this.usuarioDao = new DataUsuario();
     }
 
     @Override
@@ -51,7 +57,7 @@ public final class AlumnoController extends ControllerGenerico<Alumno, DataAlumn
             throw new IllegalArgumentException("No existe un alumno con el DNI " + a.getDni());
         }
 
-        // Copia solo campos editables y preserva inscripciones/becasAsignadas
+        // Copia solo campos editables y preserva inscripciones/becasAsignadas/usuario
         if (a.getNombre() != null && !a.getNombre().isBlank()) existente.setNombre(a.getNombre());
         if (a.getApellido() != null && !a.getApellido().isBlank()) existente.setApellido(a.getApellido());
         if (a.getFechaNacimiento() != null) existente.setFechaNacimiento(a.getFechaNacimiento());
@@ -62,8 +68,51 @@ public final class AlumnoController extends ControllerGenerico<Alumno, DataAlumn
         return super.update(existente);
     }
 
+    public Alumno asignarUsuario(Alumno alumnoFiltro, Usuario usuarioFiltro) throws Exception {
+        if (alumnoFiltro == null || alumnoFiltro.getDni() == null) {
+            throw new IllegalArgumentException("Debe indicar el DNI del alumno.");
+        }
 
-    public List<Alumno> getByApellido(Alumno a) throws Exception{
+        Alumno existente = dao.getById(alumnoFiltro);
+        if (existente == null) {
+            throw new IllegalArgumentException("No existe un alumno con el DNI " + alumnoFiltro.getDni());
+        }
+
+        if (usuarioFiltro == null || usuarioFiltro.getId() == null) {
+            existente.setUsuario(null);
+        } else {
+            Usuario usuarioExistente = usuarioDao.getById(usuarioFiltro);
+            if (usuarioExistente == null) {
+                throw new IllegalArgumentException("No existe un usuario con el ID " + usuarioFiltro.getId());
+            }
+            existente.setUsuario(usuarioExistente);
+        }
+
+        return super.update(existente);
+    }
+
+    public List<Alumno> getByUsuario(Usuario usuario) {
+        if (usuario == null || usuario.getId() == null) {
+            throw new IllegalArgumentException("Debe indicar un usuario con ID valido.");
+        }
+        return ((DataAlumno) dao).getByUsuarioId(usuario);
+    }
+
+    public boolean perteneceAUsuario(Alumno alumno, Usuario usuario) {
+        return ((DataAlumno) dao).perteneceAUsuario(alumno, usuario);
+    }
+
+    public List<Alumno> getByApellido(Alumno a) throws Exception {
         return ((DataAlumno) dao).getByApellido(a);
+    }
+
+    public PaginaDTO<Alumno> getByApellidoPaginado(Alumno a, PageRequest paginacion) {
+        if (a == null || a.getApellido() == null || a.getApellido().isBlank()) {
+            throw new IllegalArgumentException("Debe indicar un apellido valido para buscar.");
+        }
+        if (paginacion == null) {
+            throw new IllegalArgumentException("Debe indicar los parametros de paginacion.");
+        }
+        return ((DataAlumno) dao).getByApellidoPaginado(a, paginacion);
     }
 }

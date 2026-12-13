@@ -3,6 +3,8 @@ package org.universidadJPA.controller;
 import org.universidadJPA.data.DataAlumno;
 import org.universidadJPA.data.DataBecaAlumno;
 import org.universidadJPA.data.DataGenerico;
+import org.universidadJPA.dto.PageRequest;
+import org.universidadJPA.dto.PaginaDTO;
 import org.universidadJPA.entities.Alumno;
 import org.universidadJPA.entities.Beca;
 import org.universidadJPA.entities.BecaAlumno;
@@ -81,6 +83,22 @@ public class BecaAlumnoController extends ControllerGenerico<BecaAlumno, DataBec
         }
 
         return ((DataBecaAlumno) dao).getByAlumno(alumnoExistente);
+    }
+
+    public PaginaDTO<BecaAlumno> getBecasByAlumnoPaginado(Alumno a, PageRequest paginacion) {
+        if (a == null || a.getDni() == null) {
+            throw new IllegalArgumentException("Debe indicar un alumno con DNI valido.");
+        }
+        if (paginacion == null) {
+            throw new IllegalArgumentException("Debe indicar los parametros de paginacion.");
+        }
+
+        Alumno alumnoExistente = alumnoDao.getById(a);
+        if (alumnoExistente == null) {
+            throw new IllegalArgumentException("No existe un alumno registrado con el DNI " + a.getDni());
+        }
+
+        return ((DataBecaAlumno) dao).getByAlumnoPaginado(alumnoExistente, paginacion);
     }
 
 }

@@ -91,8 +91,8 @@ public abstract class ServletGenerico<T extends EntityInterface, C extends Contr
             if (pathInfo == null || pathInfo.equals("/")) {
                 // ESCENARIO 1: GET ALL (/api/alumnos)
                 if (tienePaginacion(req)) {
-                    int page = parseParamInt(req, "page", 1);
-                    int size = parseParamInt(req, "size", 20);
+                    int page = parseParamInt(req, "page", PageRequest.DEFAULT_PAGE);
+                    int size = parseParamInt(req, "size", PageRequest.DEFAULT_SIZE);
                     PaginaDTO<?> pagina = controller.getAllPaginado(page, size).map(this::toResponse);
                     resp.getWriter().print(gson.toJson(pagina));
                 } else {
@@ -119,9 +119,14 @@ public abstract class ServletGenerico<T extends EntityInterface, C extends Contr
                     resp.getWriter().print("{\"error\": \"Registro no encontrado\"}");
                 }
             }
+        } catch (IllegalArgumentException e) {
+            resp.setStatus(HttpServletResponse.SC_BAD_REQUEST);
+            String mensaje = (e.getMessage() != null) ? e.getMessage().replace("\"", "'") : "Error en la solicitud";
+            resp.getWriter().print("{\"error\": \"" + mensaje + "\"}");
         } catch (Exception e) {
             resp.setStatus(HttpServletResponse.SC_INTERNAL_SERVER_ERROR);
-            resp.getWriter().print("{\"error\": \"" + e.getMessage() + "\"}");
+            String mensaje = (e.getMessage() != null) ? e.getMessage().replace("\"", "'") : "Error interno del servidor";
+            resp.getWriter().print("{\"error\": \"" + mensaje + "\"}");
         }
     }
 

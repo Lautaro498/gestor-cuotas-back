@@ -1,0 +1,189 @@
+### ==========================================
+### PRUEBAS DE SEGURIDAD — FASE 4 (Identidad, Usuarios y Vínculo Familiar)
+### Contexto local: http://localhost:8080/universidad/api
+### ==========================================
+
+@baseUrl = http://localhost:8080/universidad/api
+@alumnoDni = 40123456
+@familiaId = 3
+
+### 1. Crear usuario DIRECTOR inicial (antes de activar AuthFilter en Fase 5)
+# Esperado: 201 Created | respuesta sin passwordHash
+POST {{baseUrl}}/usuarios
+Content-Type: application/json
+
+{
+  "email": "director@universidad.edu",
+  "password": "admin123",
+  "rol": "DIRECTOR",
+  "activo": true
+}
+
+> {%
+    if (response.status === 201 && response.body.id) {
+        client.global.set("directorId", response.body.id);
+    }
+%}
+
+### 2. Crear usuario SECRETARIO (activo omitido -> default true)
+# Esperado: 201 Created
+POST {{baseUrl}}/usuarios
+Content-Type: application/json
+
+{
+  "email": "secretario@universidad.edu",
+  "password": "sec123",
+  "rol": "SECRETARIO"
+}
+
+> {%
+    if (response.status === 201 && response.body.id) {
+        client.global.set("secretarioId", response.body.id);
+    }
+%}
+
+### 3. Crear usuario ALUMNO_PADRE
+# Esperado: 201 Created
+POST {{baseUrl}}/usuarios
+Content-Type: application/json
+
+{
+  "email": "familia@universidad.edu",
+  "password": "fam123",
+  "rol": "ALUMNO_PADRE"
+}
+
+> {%
+    if (response.status === 201 && response.body.id) {
+        client.global.set("familiaId", response.body.id);
+    }
+%}
+
+### 4. Error esperado (400): Email duplicado (case-insensitive)
+POST {{baseUrl}}/usuarios
+Content-Type: application/json
+
+{
+  "email": "DIRECTOR@universidad.edu",
+  "password": "otraClave",
+  "rol": "DIRECTOR"
+}
+
+### 5. Error esperado (400): Falta rol
+POST {{baseUrl}}/usuarios
+Content-Type: application/json
+
+{
+  "email": "sinrol@universidad.edu",
+  "password": "clave123"
+}
+
+### 6. Listar usuarios (clásico)
+GET {{baseUrl}}/usuarios
+Accept: application/json
+
+### 7. Listar usuarios (paginado)
+GET {{baseUrl}}/usuarios?page=1&size=10
+Accept: application/json
+
+### 8. Obtener usuario por ID
+GET {{baseUrl}}/usuarios/{{familiaId}}
+Accept: application/json
+
+### 9. Actualizar rol / estado de usuario (preserva passwordHash)
+PUT {{baseUrl}}/usuarios
+Content-Type: application/json
+
+{
+  "id": {{familiaId}},
+  "email": "familia@universidad.edu",
+  "rol": "ALUMNO_PADRE",
+  "activo": true
+}
+
+### 10. Login exitoso como DIRECTOR (guarda JWT en auth_token)
+# Esperado: 200 OK | { token, email, rol }
+POST {{baseUrl}}/auth/login
+Content-Type: application/json
+
+{
+  "email": "director@universidad.edu",
+  "password": "admin123"
+}
+
+> {%
+    if (response.status === 200 && response.body.token) {
+        client.global.set("auth_token", response.body.token);
+    }
+%}
+
+### 11. Login exitoso como ALUMNO_PADRE (guarda JWT en familia_token)
+POST {{baseUrl}}/auth/login
+Content-Type: application/json
+
+{
+  "email": "familia@universidad.edu",
+  "password": "fam123"
+}
+
+> {%
+    if (response.status === 200 && response.body.token) {
+        client.global.set("familia_token", response.body.token);
+    }
+%}
+
+### 12. Error esperado (401): Contraseña incorrecta
+POST {{baseUrl}}/auth/login
+Content-Type: application/json
+
+{
+  "email": "director@universidad.edu",
+  "password": "claveIncorrecta"
+}
+
+### 13. Error esperado (401): Email inexistente (no debe devolver 500)
+POST {{baseUrl}}/auth/login
+Content-Type: application/json
+
+{
+  "email": "noexiste@universidad.edu",
+  "password": "admin123"
+}
+
+### 14. Vincular alumno con cuenta familiar
+# Esperado: 200 OK | Alumno (sin exponer datos de Usuario)
+PUT {{baseUrl}}/alumnos/{{alumnoDni}}/usuario
+Content-Type: application/json
+
+{
+  "usuarioId": {{familiaId}}
+}
+
+### 15. Error esperado (400): Vincular usuario inexistente
+PUT {{baseUrl}}/alumnos/{{alumnoDni}}/usuario
+Content-Type: application/json
+
+{
+  "usuarioId": 99999
+}
+
+### 16. Desvincular alumno de cuenta familiar
+PUT {{baseUrl}}/alumnos/{{alumnoDni}}/usuario
+Content-Type: application/json
+
+{
+  "usuarioId": null
+}
+
+### 17. Volver a vincular para dejar listo para Fase 5
+PUT {{baseUrl}}/alumnos/{{alumnoDni}}/usuario
+Content-Type: application/json
+
+{
+  "usuarioId": {{familiaId}}
+}
+
+### 18. Consultar alumnos del usuario autenticado (requiere AuthFilter activo en Fase 5; sin filtro devuelve 401)
+GET {{baseUrl}}/alumnos/mis-alumnos
+Authorization: Bearer {{familia_token}}
+Accept: application/json

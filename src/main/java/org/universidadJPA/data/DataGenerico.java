@@ -157,6 +157,9 @@ public class DataGenerico<T extends EntityInterface> {
             Map<String, Object> params,
             PageRequest paginacion
     ) {
+        if (paginacion == null) {
+            throw new IllegalArgumentException("Debe indicar los parametros de paginacion.");
+        }
         EntityManager em = EntityManagerUtil.getEntityManager();
         try {
             String entidad = claseEntidad.getSimpleName();

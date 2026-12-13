@@ -11,6 +11,8 @@
         <class>org.universidadJPA.entities.Curso</class>
         <class>org.universidadJPA.entities.Inscripcion</class>
         <class>org.universidadJPA.entities.Pago</class>
+        <class>org.universidadJPA.entities.Usuario</class>
+
 
 
         <properties>
