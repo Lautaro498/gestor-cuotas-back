@@ -1,6 +1,5 @@
 package org.universidadJPA.servlet;
 
-import com.google.gson.JsonSyntaxException;
 import jakarta.servlet.annotation.WebServlet;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
@@ -8,6 +7,7 @@ import org.universidadJPA.controller.UsuarioController;
 import org.universidadJPA.dto.CrearUsuarioDTO;
 import org.universidadJPA.entities.Rol;
 import org.universidadJPA.entities.Usuario;
+import org.universidadJPA.util.HttpErrorUtil;
 
 import java.io.IOException;
 
@@ -50,7 +50,7 @@ public class UsuarioServlet extends ServletGenerico<Usuario, UsuarioController> 
 
             // Regla jerarquica: SECRETARIO solo puede crear cuentas ALUMNO_PADRE
             if (getRol(req) == Rol.SECRETARIO && dto.getRol() != Rol.ALUMNO_PADRE) {
-                escribirForbidden(resp, "Solo un DIRECTOR puede crear cuentas de DIRECTOR o SECRETARIO");
+                escribirForbidden(req, resp, "Solo un DIRECTOR puede crear cuentas de DIRECTOR o SECRETARIO");
                 return;
             }
 
@@ -64,17 +64,8 @@ public class UsuarioServlet extends ServletGenerico<Usuario, UsuarioController> 
             resp.setStatus(HttpServletResponse.SC_CREATED);
             resp.getWriter().print(gson.toJson(toResponse(guardado)));
 
-        } catch (JsonSyntaxException e) {
-            resp.setStatus(HttpServletResponse.SC_BAD_REQUEST);
-            resp.getWriter().print("{\"error\": \"Formato JSON invalido\"}");
-        } catch (IllegalArgumentException e) {
-            resp.setStatus(HttpServletResponse.SC_BAD_REQUEST);
-            String mensaje = (e.getMessage() != null) ? e.getMessage().replace("\"", "'") : "Error en la solicitud";
-            resp.getWriter().print("{\"error\": \"" + mensaje + "\"}");
         } catch (Exception e) {
-            resp.setStatus(HttpServletResponse.SC_INTERNAL_SERVER_ERROR);
-            String mensaje = (e.getMessage() != null) ? e.getMessage().replace("\"", "'") : "Error interno al crear usuario";
-            resp.getWriter().print("{\"error\": \"" + mensaje + "\"}");
+            HttpErrorUtil.manejarExcepcion(req, resp, e);
         }
     }
 
@@ -96,11 +87,11 @@ public class UsuarioServlet extends ServletGenerico<Usuario, UsuarioController> 
             if (getRol(req) == Rol.SECRETARIO) {
                 Usuario existente = controller.findOne(entidadModificada);
                 if (existente != null && existente.getRol() != Rol.ALUMNO_PADRE) {
-                    escribirForbidden(resp, "Solo un DIRECTOR puede modificar cuentas de DIRECTOR o SECRETARIO");
+                    escribirForbidden(req, resp, "Solo un DIRECTOR puede modificar cuentas de DIRECTOR o SECRETARIO");
                     return;
                 }
                 if (entidadModificada.getRol() != null && entidadModificada.getRol() != Rol.ALUMNO_PADRE) {
-                    escribirForbidden(resp, "Solo un DIRECTOR puede asignar roles de DIRECTOR o SECRETARIO");
+                    escribirForbidden(req, resp, "Solo un DIRECTOR puede asignar roles de DIRECTOR o SECRETARIO");
                     return;
                 }
             }
@@ -110,17 +101,8 @@ public class UsuarioServlet extends ServletGenerico<Usuario, UsuarioController> 
             resp.setStatus(HttpServletResponse.SC_OK);
             resp.getWriter().print(gson.toJson(toResponse(actualizado)));
 
-        } catch (JsonSyntaxException e) {
-            resp.setStatus(HttpServletResponse.SC_BAD_REQUEST);
-            resp.getWriter().print("{\"error\": \"Formato JSON invalido\"}");
-        } catch (IllegalArgumentException e) {
-            resp.setStatus(HttpServletResponse.SC_BAD_REQUEST);
-            String mensaje = (e.getMessage() != null) ? e.getMessage().replace("\"", "'") : "Error en la solicitud";
-            resp.getWriter().print("{\"error\": \"" + mensaje + "\"}");
         } catch (Exception e) {
-            resp.setStatus(HttpServletResponse.SC_INTERNAL_SERVER_ERROR);
-            String mensaje = (e.getMessage() != null) ? e.getMessage().replace("\"", "'") : "Error interno al actualizar usuario";
-            resp.getWriter().print("{\"error\": \"" + mensaje + "\"}");
+            HttpErrorUtil.manejarExcepcion(req, resp, e);
         }
     }
 
@@ -142,7 +124,7 @@ public class UsuarioServlet extends ServletGenerico<Usuario, UsuarioController> 
             if (getRol(req) == Rol.SECRETARIO) {
                 Usuario existente = controller.findOne(entidadABorrar);
                 if (existente != null && existente.getRol() != Rol.ALUMNO_PADRE) {
-                    escribirForbidden(resp, "Solo un DIRECTOR puede eliminar cuentas de DIRECTOR o SECRETARIO");
+                    escribirForbidden(req, resp, "Solo un DIRECTOR puede eliminar cuentas de DIRECTOR o SECRETARIO");
                     return;
                 }
             }
@@ -152,17 +134,8 @@ public class UsuarioServlet extends ServletGenerico<Usuario, UsuarioController> 
             resp.setStatus(HttpServletResponse.SC_OK);
             resp.getWriter().print("{\"mensaje\": \"Registro eliminado exitosamente\"}");
 
-        } catch (JsonSyntaxException e) {
-            resp.setStatus(HttpServletResponse.SC_BAD_REQUEST);
-            resp.getWriter().print("{\"error\": \"Formato JSON invalido\"}");
-        } catch (IllegalArgumentException e) {
-            resp.setStatus(HttpServletResponse.SC_BAD_REQUEST);
-            String mensaje = (e.getMessage() != null) ? e.getMessage().replace("\"", "'") : "Error en la solicitud";
-            resp.getWriter().print("{\"error\": \"" + mensaje + "\"}");
         } catch (Exception e) {
-            resp.setStatus(HttpServletResponse.SC_BAD_REQUEST);
-            String mensaje = (e.getMessage() != null) ? e.getMessage().replace("\"", "'") : "Error al eliminar usuario";
-            resp.getWriter().print("{\"error\": \"" + mensaje + "\"}");
+            HttpErrorUtil.manejarExcepcion(req, resp, e);
         }
     }
 }

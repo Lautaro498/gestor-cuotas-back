@@ -8,7 +8,6 @@ import org.universidadJPA.entities.Pago;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.List;
-import java.util.Set;
 
 public class PagoController extends ControllerGenerico<Pago, DataPago> {
     DataCuota cuotaDao;
@@ -19,7 +18,7 @@ public class PagoController extends ControllerGenerico<Pago, DataPago> {
     }
 
     @Override
-    public Pago add(Pago p) throws Exception {
+    public Pago add(Pago p) {
         super.validarEntidad(p);
 
         if (p.getCuota() == null || p.getCuota().getId() == null) {

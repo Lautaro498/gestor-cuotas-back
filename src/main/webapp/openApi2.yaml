@@ -7,7 +7,7 @@ info:
     Todos los endpoints reciben y devuelven JSON serializado exclusivamente sobre los atributos anotados con @Expose.
     Seguridad (Fases 5 y 6): Todos los endpoints bajo /api/* requieren header Authorization: Bearer <JWT> validado por AuthFilter, con la unica excepcion publica de POST /api/auth/login (y preflights OPTIONS).
     Se aplica control de acceso por roles (RBAC) con DIRECTOR (acceso total a todos los recursos), SECRETARIO (gestion operativa de alumnos/inscripciones/becas-alumno/cuotas/pagos y gestion de cuentas unicamente de rol ALUMNO_PADRE) y ALUMNO_PADRE (lectura de catalogos y acceso restringido por Anti-IDOR exclusivamente a los datos de sus alumnos vinculados).
-    Errores de seguridad: 401 Unauthorized (token ausente, expirado o invalido) y 403 Forbidden (rol insuficiente o intento de acceso a datos de un alumno no vinculado).
+    Errores HTTP estrictos: 400 Bad Request (validacion de entrada, JSON/fechas/numeros invalidos), 401 Unauthorized (token ausente/invalido/expirado o credenciales invalidas), 403 Forbidden (rol insuficiente o bloqueo Anti-IDOR), 404 Not Found (recurso o entidad referenciada inexistente), 409 Conflict (regla de negocio: duplicados, solapamientos, cuota ya saldada, inmutabilidad de pagos o FK en uso) y 500 Internal Server Error (fallo tecnico con codigoError para correlacionar en el log del servidor).
     Nota sobre DELETE: Dado que ServletGenerico deserializa el cuerpo de la peticion para obtener el ID, las operaciones DELETE requieren enviar el objeto identificador en el body (por ejemplo, {"id": 1} o {"dni": 42150321}).
     Nota sobre paginacion (retrocompatible): Los endpoints GET de coleccion (incluidos los filtros ?apellido, ?cicloId y ?alumnoDni) aceptan los query params opcionales page (>= 1, default 1) y size (1..100, default 20). Si se omiten ambos, devuelven el arreglo/objeto clasico; si se envia al menos uno, devuelven PaginaDTO (o InscripcionesPorCicloPaginadoDTO en ?cicloId).
 servers:
@@ -709,11 +709,15 @@ paths:
                 items:
                   $ref: '#/components/schemas/InscripcionResponse'
         '400':
-          description: Error de validacion (ciclos inexistentes o iguales, DNI sin inscripcion activa en origen o alumno ya inscripto en destino)
+          description: Error de validacion de entrada (ciclos iguales, lista vacia o DNI invalido)
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          $ref: '#/components/responses/NotFoundError'
+        '409':
+          $ref: '#/components/responses/ConflictError'
 
 
   /api/becas:
@@ -891,11 +895,15 @@ paths:
               schema:
                 $ref: '#/components/schemas/BecaAlumnoResponse'
         '400':
-          description: Error de validacion, alumno/beca inexistente o superposicion de becas activas
+          description: Error de validacion de fechas o campos obligatorios
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          $ref: '#/components/responses/NotFoundError'
+        '409':
+          $ref: '#/components/responses/ConflictError'
     put:
       tags:
         - BecaAlumno
@@ -1127,11 +1135,15 @@ paths:
                 items:
                   $ref: '#/components/schemas/CuotaResponse'
         '400':
-          description: Error de validacion (ciclo inexistente, meses fuera del anio lectivo, sin inscripciones activas o cuotas duplicadas)
+          description: Error de validacion (meses invalidos o fuera del anio lectivo, importe invalido)
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          $ref: '#/components/responses/NotFoundError'
+        '409':
+          $ref: '#/components/responses/ConflictError'
 
   /api/pagos:
     get:
@@ -1166,6 +1178,8 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          $ref: '#/components/responses/NotFoundError'
     post:
       tags:
         - Pagos
@@ -1187,33 +1201,29 @@ paths:
               schema:
                 $ref: '#/components/schemas/PagoResponse'
         '400':
-          description: Cuota inexistente, cuota ya saldada, importe excede saldo pendiente o fecha futura
+          description: Importe invalido o excede saldo pendiente, formaPago faltante o fecha futura
           content:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          $ref: '#/components/responses/NotFoundError'
+        '409':
+          $ref: '#/components/responses/ConflictError'
     put:
       tags:
         - Pagos
       summary: Operacion no permitida (los pagos son inmutables)
       responses:
-        '400':
-          description: DataPago bloquea la modificacion de pagos registrados
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ErrorResponse'
+        '409':
+          $ref: '#/components/responses/ConflictError'
     delete:
       tags:
         - Pagos
       summary: Operacion no permitida (los pagos son inmutables)
       responses:
-        '400':
-          description: DataPago bloquea la eliminacion de pagos registrados
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/ErrorResponse'
+        '409':
+          $ref: '#/components/responses/ConflictError'
 
   /api/pagos/{id}:
     get:
@@ -1289,7 +1299,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/Alumno'
         '400':
-          description: Alumno o usuario inexistente, DNI invalido o JSON mal formado
+          description: DNI invalido o JSON mal formado
           content:
             application/json:
               schema:
@@ -1298,6 +1308,8 @@ paths:
           $ref: '#/components/responses/UnauthorizedError'
         '403':
           $ref: '#/components/responses/ForbiddenError'
+        '404':
+          $ref: '#/components/responses/NotFoundError'
 
   /api/auth/login:
     post:
@@ -1378,7 +1390,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/Usuario'
         '400':
-          description: Email duplicado, rol invalido o campos obligatorios faltantes
+          description: Rol invalido, JSON mal formado o campos obligatorios faltantes
           content:
             application/json:
               schema:
@@ -1387,6 +1399,8 @@ paths:
           $ref: '#/components/responses/UnauthorizedError'
         '403':
           $ref: '#/components/responses/ForbiddenError'
+        '409':
+          $ref: '#/components/responses/ConflictError'
     put:
       tags:
         - Usuarios
@@ -1405,7 +1419,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/Usuario'
         '400':
-          description: Usuario inexistente o email duplicado
+          description: ID faltante o JSON invalido
           content:
             application/json:
               schema:
@@ -1414,6 +1428,10 @@ paths:
           $ref: '#/components/responses/UnauthorizedError'
         '403':
           $ref: '#/components/responses/ForbiddenError'
+        '404':
+          $ref: '#/components/responses/NotFoundError'
+        '409':
+          $ref: '#/components/responses/ConflictError'
     delete:
       tags:
         - Usuarios
@@ -1432,7 +1450,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/MensajeResponse'
         '400':
-          description: Error al eliminar
+          description: ID faltante o JSON invalido
           content:
             application/json:
               schema:
@@ -1441,6 +1459,10 @@ paths:
           $ref: '#/components/responses/UnauthorizedError'
         '403':
           $ref: '#/components/responses/ForbiddenError'
+        '404':
+          $ref: '#/components/responses/NotFoundError'
+        '409':
+          $ref: '#/components/responses/ConflictError'
 
   /api/usuarios/{id}:
     get:
@@ -1492,6 +1514,18 @@ components:
         application/json:
           schema:
             $ref: '#/components/schemas/ErrorResponse'
+    NotFoundError:
+      description: Recurso o entidad referenciada inexistente
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+    ConflictError:
+      description: Violacion de regla de negocio o conflicto de estado (duplicado, solapamiento, cuota saldada, inmutabilidad o FK en uso)
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
   parameters:
     PageParam:
       name: page
@@ -1535,10 +1569,20 @@ components:
 
     ErrorResponse:
       type: object
+      required:
+        - error
       properties:
         error:
           type: string
           example: El ciclo lectivo es inexistente
+        codigoError:
+          type: string
+          description: Codigo de correlacion para localizar el stack trace completo en los logs del servidor (presente unicamente en respuestas HTTP 500).
+          example: ERR-A7F3C912
+        detalleTecnico:
+          type: string
+          description: Detalle tecnico opcional en respuestas HTTP 500 (habilitado temporalmente para entorno de desarrollo/academico; se omite en produccion).
+          example: "AppException: Error al guardar en BD"
 
     MensajeResponse:
       type: object

@@ -15,6 +15,8 @@ import org.universidadJPA.entities.Alumno;
 import org.universidadJPA.entities.CicloLectivo;
 import org.universidadJPA.entities.Inscripcion;
 import org.universidadJPA.entities.Rol;
+import org.universidadJPA.exceptions.RecursoNoEncontradoException;
+import org.universidadJPA.util.HttpErrorUtil;
 
 import java.io.IOException;
 import java.util.ArrayList;
@@ -89,9 +91,7 @@ public class InscripcionServlet extends ServletGenerico<Inscripcion, Inscripcion
                 resp.setStatus(HttpServletResponse.SC_CREATED);
                 resp.getWriter().print(gson.toJson(toResponseList(nuevasInscripciones)));
             } catch (Exception e) {
-                resp.setStatus(HttpServletResponse.SC_BAD_REQUEST);
-                String mensaje = (e.getMessage() != null) ? e.getMessage().replace("\"", "'") : "Error en la solicitud";
-                resp.getWriter().print("{\"error\": \"" + mensaje + "\"}");
+                HttpErrorUtil.manejarExcepcion(req, resp, e);
             }
             return;
         }
@@ -131,7 +131,7 @@ public class InscripcionServlet extends ServletGenerico<Inscripcion, Inscripcion
 
                     CicloLectivo cicloHidratado = cicloLectivoController.findOne(cl);
                     if (cicloHidratado == null) {
-                        throw new IllegalArgumentException("El ciclo lectivo solicitado no existe.");
+                        throw new RecursoNoEncontradoException("El ciclo lectivo solicitado no existe.");
                     }
 
                     InscripcionesPorCicloPaginadoDTO respuesta = new InscripcionesPorCicloPaginadoDTO(cicloHidratado, pagina);
@@ -143,7 +143,7 @@ public class InscripcionServlet extends ServletGenerico<Inscripcion, Inscripcion
 
                     CicloLectivo cicloHidratado = cicloLectivoController.findOne(cl);
                     if (cicloHidratado == null) {
-                        throw new IllegalArgumentException("El ciclo lectivo solicitado no existe.");
+                        throw new RecursoNoEncontradoException("El ciclo lectivo solicitado no existe.");
                     }
 
                     InscripcionesPorCicloDTO respuesta = new InscripcionesPorCicloDTO(cicloHidratado, inscripciones);
@@ -152,13 +152,8 @@ public class InscripcionServlet extends ServletGenerico<Inscripcion, Inscripcion
                     resp.getWriter().print(gson.toJson(respuesta));
                 }
 
-            } catch (NumberFormatException e) {
-                resp.setStatus(HttpServletResponse.SC_BAD_REQUEST);
-                resp.getWriter().print("{\"error\": \"El parametro cicloId debe ser un numero entero valido.\"}");
             } catch (Exception e) {
-                resp.setStatus(HttpServletResponse.SC_BAD_REQUEST);
-                String mensaje = (e.getMessage() != null) ? e.getMessage().replace("\"", "'") : "Error en la solicitud";
-                resp.getWriter().print("{\"error\": \"" + mensaje + "\"}");
+                HttpErrorUtil.manejarExcepcion(req, resp, e);
             }
             return;
         }
@@ -197,13 +192,8 @@ public class InscripcionServlet extends ServletGenerico<Inscripcion, Inscripcion
                     resp.getWriter().print(gson.toJson(toResponseList(inscripciones)));
                 }
 
-            } catch (NumberFormatException e) {
-                resp.setStatus(HttpServletResponse.SC_BAD_REQUEST);
-                resp.getWriter().print("{\"error\": \"El parametro alumnoDni debe ser un numero entero valido.\"}");
             } catch (Exception e) {
-                resp.setStatus(HttpServletResponse.SC_BAD_REQUEST);
-                String mensaje = (e.getMessage() != null) ? e.getMessage().replace("\"", "'") : "Error en la solicitud";
-                resp.getWriter().print("{\"error\": \"" + mensaje + "\"}");
+                HttpErrorUtil.manejarExcepcion(req, resp, e);
             }
             return;
         }

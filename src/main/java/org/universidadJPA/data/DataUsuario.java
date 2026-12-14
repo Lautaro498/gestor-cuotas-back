@@ -31,7 +31,7 @@ public class DataUsuario extends DataGenerico<Usuario> {
         } catch (NoResultException e) {
             return null;
         } catch (Exception e) {
-            throw new RuntimeException("Error al buscar Usuario por email: " + e.getMessage());
+            throw traducirErrorPersistencia(e, "Error al buscar usuario por email");
         } finally {
             if (em.isOpen()) {
                 em.close();

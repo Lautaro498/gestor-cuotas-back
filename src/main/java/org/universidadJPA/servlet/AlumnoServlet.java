@@ -1,6 +1,5 @@
 package org.universidadJPA.servlet;
 
-import com.google.gson.JsonSyntaxException;
 import jakarta.servlet.annotation.WebServlet;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
@@ -11,6 +10,7 @@ import org.universidadJPA.dto.VincularUsuarioAlumnoDTO;
 import org.universidadJPA.entities.Alumno;
 import org.universidadJPA.entities.Rol;
 import org.universidadJPA.entities.Usuario;
+import org.universidadJPA.util.HttpErrorUtil;
 
 import java.io.IOException;
 import java.util.List;
@@ -58,8 +58,7 @@ public class AlumnoServlet extends ServletGenerico<Alumno, AlumnoController> {
             try {
                 Integer usuarioId = getUsuarioId(req);
                 if (usuarioId == null) {
-                    resp.setStatus(HttpServletResponse.SC_UNAUTHORIZED);
-                    resp.getWriter().print("{\"error\": \"Usuario no autenticado\"}");
+                    HttpErrorUtil.escribirError(resp, HttpServletResponse.SC_UNAUTHORIZED, "Usuario no autenticado");
                     return;
                 }
 
@@ -69,14 +68,8 @@ public class AlumnoServlet extends ServletGenerico<Alumno, AlumnoController> {
                 List<Alumno> misAlumnos = controller.getByUsuario(usuarioFiltro);
                 resp.setStatus(HttpServletResponse.SC_OK);
                 resp.getWriter().print(gson.toJson(toResponseList(misAlumnos)));
-            } catch (IllegalArgumentException e) {
-                resp.setStatus(HttpServletResponse.SC_BAD_REQUEST);
-                String mensaje = (e.getMessage() != null) ? e.getMessage().replace("\"", "'") : "Error en la solicitud";
-                resp.getWriter().print("{\"error\": \"" + mensaje + "\"}");
             } catch (Exception e) {
-                resp.setStatus(HttpServletResponse.SC_INTERNAL_SERVER_ERROR);
-                String mensaje = (e.getMessage() != null) ? e.getMessage().replace("\"", "'") : "Error interno del servidor";
-                resp.getWriter().print("{\"error\": \"" + mensaje + "\"}");
+                HttpErrorUtil.manejarExcepcion(req, resp, e);
             }
             return;
         }
@@ -110,15 +103,8 @@ public class AlumnoServlet extends ServletGenerico<Alumno, AlumnoController> {
                 return;
             }
 
-        } catch (IllegalArgumentException e) {
-            resp.setStatus(HttpServletResponse.SC_BAD_REQUEST);
-            String mensaje = (e.getMessage() != null) ? e.getMessage().replace("\"", "'") : "Error en la solicitud";
-            resp.getWriter().print("{\"error\": \"" + mensaje + "\"}");
-            return;
         } catch (Exception e) {
-            resp.setStatus(HttpServletResponse.SC_INTERNAL_SERVER_ERROR);
-            String mensaje = (e.getMessage() != null) ? e.getMessage().replace("\"", "'") : "Error interno del servidor";
-            resp.getWriter().print("{\"error\": \"" + mensaje + "\"}");
+            HttpErrorUtil.manejarExcepcion(req, resp, e);
             return;
         }
 
@@ -171,20 +157,8 @@ public class AlumnoServlet extends ServletGenerico<Alumno, AlumnoController> {
                 resp.setStatus(HttpServletResponse.SC_OK);
                 resp.getWriter().print(gson.toJson(toResponse(actualizado)));
 
-            } catch (NumberFormatException e) {
-                resp.setStatus(HttpServletResponse.SC_BAD_REQUEST);
-                resp.getWriter().print("{\"error\": \"El DNI indicado en la ruta debe ser un numero entero valido.\"}");
-            } catch (JsonSyntaxException e) {
-                resp.setStatus(HttpServletResponse.SC_BAD_REQUEST);
-                resp.getWriter().print("{\"error\": \"Formato JSON invalido.\"}");
-            } catch (IllegalArgumentException e) {
-                resp.setStatus(HttpServletResponse.SC_BAD_REQUEST);
-                String mensaje = (e.getMessage() != null) ? e.getMessage().replace("\"", "'") : "Error en la solicitud";
-                resp.getWriter().print("{\"error\": \"" + mensaje + "\"}");
             } catch (Exception e) {
-                resp.setStatus(HttpServletResponse.SC_INTERNAL_SERVER_ERROR);
-                String mensaje = (e.getMessage() != null) ? e.getMessage().replace("\"", "'") : "Error interno al vincular usuario";
-                resp.getWriter().print("{\"error\": \"" + mensaje + "\"}");
+                HttpErrorUtil.manejarExcepcion(req, resp, e);
             }
             return;
         }

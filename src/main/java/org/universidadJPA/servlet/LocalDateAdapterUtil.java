@@ -49,7 +49,7 @@ public class LocalDateAdapterUtil implements JsonDeserializer<LocalDate>, JsonSe
             }
         }
 
-        throw new JsonParseException("Tipo de dato no soportado para LocalDate: " + json);
+        throw new JsonParseException("Tipo de dato no soportado para la fecha. Se esperaba texto con formato yyyy-MM-dd.");
     }
 
     @Override

@@ -12,7 +12,7 @@ public class BecaController extends ControllerGenerico<Beca, DataGenerico<Beca>>
     }
 
     @Override
-    public Beca add(Beca beca) throws Exception {
+    public Beca add(Beca beca) {
         super.validarEntidad(beca);
 
 

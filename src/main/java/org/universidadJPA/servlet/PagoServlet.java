@@ -9,6 +9,8 @@ import org.universidadJPA.dto.PagoItemDTO;
 import org.universidadJPA.dto.PagoResponseDTO;
 import org.universidadJPA.dto.PagosPorCuotaDTO;
 import org.universidadJPA.entities.*;
+import org.universidadJPA.exceptions.RecursoNoEncontradoException;
+import org.universidadJPA.util.HttpErrorUtil;
 
 import java.io.IOException;
 import java.util.ArrayList;
@@ -67,9 +69,7 @@ public class PagoServlet extends ServletGenerico<Pago, PagoController> {
 
                 Cuota cuotaEncontrada = cuotaController.findOne(cFiltro);
                 if (cuotaEncontrada == null) {
-                    resp.setStatus(HttpServletResponse.SC_NOT_FOUND);
-                    resp.getWriter().print("{\"error\": \"Cuota no encontrada\"}");
-                    return;
+                    throw new RecursoNoEncontradoException("Cuota no encontrada");
                 }
 
                 Integer dniAlumno = (cuotaEncontrada.getInscripcion() != null
@@ -94,13 +94,8 @@ public class PagoServlet extends ServletGenerico<Pago, PagoController> {
                 resp.setStatus(HttpServletResponse.SC_OK);
                 resp.getWriter().print(gson.toJson(respuesta));
 
-            } catch (NumberFormatException e) {
-                resp.setStatus(HttpServletResponse.SC_BAD_REQUEST);
-                resp.getWriter().print("{\"error\": \"cuotaId debe ser un numero valido\"}");
             } catch (Exception e) {
-                resp.setStatus(HttpServletResponse.SC_INTERNAL_SERVER_ERROR);
-                String mensaje = (e.getMessage() != null) ? e.getMessage().replace("\"", "'") : "Error interno del servidor";
-                resp.getWriter().print("{\"error\": \"" + mensaje + "\"}");
+                HttpErrorUtil.manejarExcepcion(req, resp, e);
             }
             return; // Corta la ejecucion para no pasar a super.doGet
         }

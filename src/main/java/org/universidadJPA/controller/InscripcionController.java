@@ -8,10 +8,12 @@ import org.universidadJPA.dto.PaginaDTO;
 import org.universidadJPA.entities.Alumno;
 import org.universidadJPA.entities.CicloLectivo;
 import org.universidadJPA.entities.Inscripcion;
+import org.universidadJPA.exceptions.AppException;
+import org.universidadJPA.exceptions.RecursoNoEncontradoException;
+import org.universidadJPA.exceptions.ReglaNegocioException;
 
 import java.time.LocalDate;
 import java.util.*;
-import java.util.stream.Collectors;
 
 public class InscripcionController extends ControllerGenerico<Inscripcion, DataInscripcion>{
     DataGenerico<CicloLectivo> cicloLectivoDao;
@@ -27,25 +29,27 @@ public class InscripcionController extends ControllerGenerico<Inscripcion, DataI
      *
      * @param inscripcion - Inscripcion a registrar
      * @return Inscripcion - registrada
-     * @throws Exception - Errores en parametros o a nivel BBDD.
      */
     @Override
-    public Inscripcion add(Inscripcion inscripcion) throws Exception {
+    public Inscripcion add(Inscripcion inscripcion) {
         super.validarEntidad(inscripcion);
 
         if(inscripcion.getAlumno()==null) {
             throw new IllegalArgumentException("La inscripción debe contener el ID de un Alumno");
         }
+        if(inscripcion.getCicloLectivo()==null) {
+            throw new IllegalArgumentException("La inscripción debe contener el ID de un Ciclo Lectivo");
+        }
 
         Alumno alumno = alumnoDao.getById(inscripcion.getAlumno());
 
         if(alumno==null) {
-            throw new IllegalArgumentException("Alumno ingresado inexistente");
+            throw new RecursoNoEncontradoException("Alumno ingresado inexistente");
         }
 
         CicloLectivo cicloLectivo = cicloLectivoDao.getById(inscripcion.getCicloLectivo());
         if(cicloLectivo==null) {
-            throw new IllegalArgumentException("Ciclo Lectivo ingresado inexistente");
+            throw new RecursoNoEncontradoException("Ciclo Lectivo ingresado inexistente");
         }
 
         inscripcion.setActivo(true);
@@ -86,18 +90,18 @@ public class InscripcionController extends ControllerGenerico<Inscripcion, DataI
 
         CicloLectivo cicloAnterior = cicloLectivoDao.getById(clAnterior);
         if (cicloAnterior == null) {
-            throw new IllegalArgumentException("Ciclo Lectivo Anterior inexistente.");
+            throw new RecursoNoEncontradoException("Ciclo Lectivo Anterior inexistente.");
         }
         if (cicloAnterior.getAnioLectivo() == null || cicloAnterior.getAnioLectivo().getFechaFin() == null) {
-            throw new RuntimeException("Deben las entidades de Anio Lectivo estar populadas en CicloLectivo y tener fecha de fin");
+            throw new AppException("Deben las entidades de Anio Lectivo estar populadas en CicloLectivo y tener fecha de fin");
         }
         if (cicloAnterior.getAnioLectivo().getFechaFin().isAfter(LocalDate.now())) {
-            throw new IllegalArgumentException("No se pueden migrar inscripciones mientra el Ciclo Lectivo está vigente");
+            throw new ReglaNegocioException("No se pueden migrar inscripciones mientras el Ciclo Lectivo está vigente");
         }
 
         CicloLectivo cicloNuevo = cicloLectivoDao.getById(clNuevo);
         if (cicloNuevo == null) {
-            throw new IllegalArgumentException("Ciclo Lectivo Nuevo inexistente.");
+            throw new RecursoNoEncontradoException("Ciclo Lectivo Nuevo inexistente.");
         }
 
         // Mapea DNI -> Alumno ya hidratado desde las inscripciones activas del ciclo origen
@@ -119,7 +123,7 @@ public class InscripcionController extends ControllerGenerico<Inscripcion, DataI
                 .toList();
 
         if (!dnisInvalidos.isEmpty()) {
-            throw new IllegalArgumentException(
+            throw new ReglaNegocioException(
                     "Los siguientes DNI no tienen inscripcion activa en el ciclo lectivo origen: " + dnisInvalidos
             );
         }
@@ -160,7 +164,7 @@ public class InscripcionController extends ControllerGenerico<Inscripcion, DataI
         }
         CicloLectivo cicloLectivo = cicloLectivoDao.getById(cl);
         if (cicloLectivo == null) {
-            throw new IllegalArgumentException("Ciclo Lectivo inexistente.");
+            throw new RecursoNoEncontradoException("Ciclo Lectivo inexistente.");
         }
 
         return ((DataInscripcion) dao).getByCicloLectivo(cicloLectivo);
@@ -177,7 +181,7 @@ public class InscripcionController extends ControllerGenerico<Inscripcion, DataI
         }
         CicloLectivo cicloLectivo = cicloLectivoDao.getById(cl);
         if (cicloLectivo == null) {
-            throw new IllegalArgumentException("Ciclo Lectivo inexistente.");
+            throw new RecursoNoEncontradoException("Ciclo Lectivo inexistente.");
         }
 
         return ((DataInscripcion) dao).getByCicloLectivoPaginado(cicloLectivo, paginacion);
@@ -190,7 +194,7 @@ public class InscripcionController extends ControllerGenerico<Inscripcion, DataI
 
         Alumno alumnoExistente = alumnoDao.getById(a);
         if (alumnoExistente == null) {
-            throw new IllegalArgumentException("No existe un alumno registrado con el DNI " + a.getDni());
+            throw new RecursoNoEncontradoException("No existe un alumno registrado con el DNI " + a.getDni());
         }
 
         return ((DataInscripcion) dao).getByAlumno(alumnoExistente);
@@ -206,7 +210,7 @@ public class InscripcionController extends ControllerGenerico<Inscripcion, DataI
 
         Alumno alumnoExistente = alumnoDao.getById(a);
         if (alumnoExistente == null) {
-            throw new IllegalArgumentException("No existe un alumno registrado con el DNI " + a.getDni());
+            throw new RecursoNoEncontradoException("No existe un alumno registrado con el DNI " + a.getDni());
         }
 
         return ((DataInscripcion) dao).getByAlumnoPaginado(alumnoExistente, paginacion);

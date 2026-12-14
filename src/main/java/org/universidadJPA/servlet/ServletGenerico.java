@@ -5,6 +5,8 @@ import com.google.gson.GsonBuilder;
 import jakarta.servlet.http.HttpServlet;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.universidadJPA.controller.ControllerGenerico;
 import org.universidadJPA.data.DataAlumno;
 import org.universidadJPA.dto.PageRequest;
@@ -13,6 +15,8 @@ import org.universidadJPA.entities.Alumno;
 import org.universidadJPA.entities.EntityInterface;
 import org.universidadJPA.entities.Rol;
 import org.universidadJPA.entities.Usuario;
+import org.universidadJPA.exceptions.RecursoNoEncontradoException;
+import org.universidadJPA.util.HttpErrorUtil;
 
 import java.io.IOException;
 import java.time.LocalDate;
@@ -22,6 +26,7 @@ import java.util.List;
 // T = Entidad (Ej. Alumno) | C = Controller Específico
 public abstract class ServletGenerico<T extends EntityInterface, C extends ControllerGenerico<T, ?>> extends HttpServlet {
 
+    private static final Logger logger = LoggerFactory.getLogger(ServletGenerico.class);
     private static final DataAlumno alumnoDao = new DataAlumno();
 
     protected C controller;
@@ -50,11 +55,18 @@ public abstract class ServletGenerico<T extends EntityInterface, C extends Contr
     }
 
     protected void escribirForbidden(HttpServletResponse resp, String mensaje) throws IOException {
-        resp.setStatus(HttpServletResponse.SC_FORBIDDEN);
-        resp.setContentType("application/json");
-        resp.setCharacterEncoding("UTF-8");
-        String limpio = (mensaje != null) ? mensaje.replace("\"", "'") : "Acceso denegado";
-        resp.getWriter().print("{\"error\": \"" + limpio + "\"}");
+        escribirForbidden(null, resp, mensaje);
+    }
+
+    protected void escribirForbidden(HttpServletRequest req, HttpServletResponse resp, String mensaje) throws IOException {
+        String limpio = (mensaje != null && !mensaje.isBlank()) ? mensaje : "Acceso denegado";
+        if (req != null) {
+            logger.warn("HTTP 403 [Forbidden] {} {} (usuarioId={}, rol={}): {}",
+                    req.getMethod(), req.getRequestURI(), getUsuarioId(req), getRol(req), limpio);
+        } else {
+            logger.warn("HTTP 403 [Forbidden]: {}", limpio);
+        }
+        HttpErrorUtil.escribirError(resp, HttpServletResponse.SC_FORBIDDEN, limpio);
     }
 
     //TODO: Esta practico que se implemente asi, pero no representa como yo lo haría. Por costumbre hubiese definido un arreglo de roles.
@@ -77,7 +89,7 @@ public abstract class ServletGenerico<T extends EntityInterface, C extends Contr
                 }
             }
         }
-        escribirForbidden(resp, "No tiene permisos para realizar esta accion");
+        escribirForbidden(req, resp, "No tiene permisos para realizar esta accion");
         return false;
     }
 
@@ -107,7 +119,7 @@ public abstract class ServletGenerico<T extends EntityInterface, C extends Contr
                 }
             }
         }
-        escribirForbidden(resp, "No tiene permisos para acceder a la informacion de este alumno");
+        escribirForbidden(req, resp, "No tiene permisos para acceder a la informacion de este alumno");
         return false;
     }
 
@@ -221,25 +233,18 @@ public abstract class ServletGenerico<T extends EntityInterface, C extends Contr
 
                 T encontrado = controller.findOne(entidadFiltro);
 
-                if (encontrado != null) {
-                    Integer dniPropietario = extraerDniPropietario(encontrado);
-                    if (dniPropietario != null && !verificarAccesoAAlumno(req, resp, dniPropietario)) {
-                        return;
-                    }
-                    resp.getWriter().print(gson.toJson(toResponse(encontrado)));
-                } else {
-                    resp.setStatus(HttpServletResponse.SC_NOT_FOUND); // 404
-                    resp.getWriter().print("{\"error\": \"Registro no encontrado\"}");
+                if (encontrado == null) {
+                    throw new RecursoNoEncontradoException("Registro no encontrado");
                 }
+
+                Integer dniPropietario = extraerDniPropietario(encontrado);
+                if (dniPropietario != null && !verificarAccesoAAlumno(req, resp, dniPropietario)) {
+                    return;
+                }
+                resp.getWriter().print(gson.toJson(toResponse(encontrado)));
             }
-        } catch (IllegalArgumentException e) {
-            resp.setStatus(HttpServletResponse.SC_BAD_REQUEST);
-            String mensaje = (e.getMessage() != null) ? e.getMessage().replace("\"", "'") : "Error en la solicitud";
-            resp.getWriter().print("{\"error\": \"" + mensaje + "\"}");
         } catch (Exception e) {
-            resp.setStatus(HttpServletResponse.SC_INTERNAL_SERVER_ERROR);
-            String mensaje = (e.getMessage() != null) ? e.getMessage().replace("\"", "'") : "Error interno del servidor";
-            resp.getWriter().print("{\"error\": \"" + mensaje + "\"}");
+            HttpErrorUtil.manejarExcepcion(req, resp, e);
         }
     }
 
@@ -266,9 +271,7 @@ public abstract class ServletGenerico<T extends EntityInterface, C extends Contr
             resp.setStatus(HttpServletResponse.SC_CREATED); // 201 Created
             resp.getWriter().print(gson.toJson(toResponse(guardado)));
         } catch (Exception e) {
-            resp.setStatus(HttpServletResponse.SC_BAD_REQUEST); // 400 Bad Request
-            String mensaje = (e.getMessage() != null) ? e.getMessage().replace("\"", "'") : "Error en la solicitud";
-            resp.getWriter().print("{\"error\": \"" + mensaje + "\"}");
+            HttpErrorUtil.manejarExcepcion(req, resp, e);
         }
     }
 
@@ -295,9 +298,7 @@ public abstract class ServletGenerico<T extends EntityInterface, C extends Contr
             resp.setStatus(HttpServletResponse.SC_OK); // 200 OK
             resp.getWriter().print(gson.toJson(toResponse(actualizado)));
         } catch (Exception e) {
-            resp.setStatus(HttpServletResponse.SC_BAD_REQUEST);
-            String mensaje = (e.getMessage() != null) ? e.getMessage().replace("\"", "'") : "Error en la solicitud";
-            resp.getWriter().print("{\"error\": \"" + mensaje + "\"}");
+            HttpErrorUtil.manejarExcepcion(req, resp, e);
         }
     }
 
@@ -325,9 +326,7 @@ public abstract class ServletGenerico<T extends EntityInterface, C extends Contr
             resp.setStatus(HttpServletResponse.SC_OK);
             resp.getWriter().print("{\"mensaje\": \"Registro eliminado exitosamente\"}");
         } catch (Exception e) {
-            resp.setStatus(HttpServletResponse.SC_BAD_REQUEST);
-            String mensaje = (e.getMessage() != null) ? e.getMessage().replace("\"", "'") : "Error en la solicitud";
-            resp.getWriter().print("{\"error\": \"" + mensaje + "\"}");
+            HttpErrorUtil.manejarExcepcion(req, resp, e);
         }
     }
 }

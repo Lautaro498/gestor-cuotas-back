@@ -3,11 +3,29 @@
 @inscripcionId = 1
 
 ### ==========================================
+### 0. AUTENTICACION (Obtiene JWT de DIRECTOR)
+### ==========================================
+POST {{baseUrl}}/auth/login
+Content-Type: application/json
+
+{
+  "email": "director@universidad.edu",
+  "password": "admin123"
+}
+
+> {%
+    if (response.status === 200 && response.body.token) {
+        client.global.set("director_token", response.body.token);
+    }
+%}
+
+### ==========================================
 ### INSCRIPCIONES Y MIGRACION DE CICLO LECTIVO
 ### ==========================================
 
 ### 1. Crear el Año Lectivo próximo (2027)
 POST {{baseUrl}}/anioslectivos
+Authorization: Bearer {{director_token}}
 Content-Type: application/json
 
 {
@@ -18,14 +36,17 @@ Content-Type: application/json
 
 ### 2. Listar todos los Años Lectivos
 GET {{baseUrl}}/anioslectivos
+Authorization: Bearer {{director_token}}
 Accept: application/json
 
 ### 3. Listar todos los cursos
 GET {{baseUrl}}/cursos
+Authorization: Bearer {{director_token}}
 Accept: application/json
 
 ### 4. Crear un nuevo curso (2do Año, División 1)
 POST {{baseUrl}}/cursos
+Authorization: Bearer {{director_token}}
 Content-Type: application/json
 
 {
@@ -35,10 +56,12 @@ Content-Type: application/json
 
 ### 5. Listar todos los ciclos lectivos
 GET {{baseUrl}}/ciclos
+Authorization: Bearer {{director_token}}
 Accept: application/json
 
 ### 6. Crear el Ciclo Lectivo destino (ajustar anioLectivo.id y curso.id según BD)
 POST {{baseUrl}}/ciclos
+Authorization: Bearer {{director_token}}
 Content-Type: application/json
 
 {
@@ -50,6 +73,7 @@ Content-Type: application/json
 
 ### 7. Crear una inscripción individual
 POST {{baseUrl}}/inscripciones
+Authorization: Bearer {{director_token}}
 Content-Type: application/json
 
 {
@@ -67,30 +91,37 @@ Content-Type: application/json
 
 ### 8. Listar todas las inscripciones (clásico y paginado)
 GET {{baseUrl}}/inscripciones
+Authorization: Bearer {{director_token}}
 Accept: application/json
 
 ### 8.1 Listar todas las inscripciones PAGINADO
 GET {{baseUrl}}/inscripciones?page=1&size=10
+Authorization: Bearer {{director_token}}
 Accept: application/json
 
 ### 9. Listar Inscripciones por Ciclo Lectivo (clásico: InscripcionesPorCicloDTO)
 GET {{baseUrl}}/inscripciones?cicloId=1
+Authorization: Bearer {{director_token}}
 Accept: application/json
 
 ### 10. Listar Inscripciones por Ciclo Lectivo PAGINADO (InscripcionesPorCicloPaginadoDTO)
 GET {{baseUrl}}/inscripciones?cicloId=1&page=1&size=10
+Authorization: Bearer {{director_token}}
 Accept: application/json
 
 ### 11. Listar Inscripciones por DNI de Alumno (InscripcionResponseDTO[])
 GET {{baseUrl}}/inscripciones?alumnoDni={{alumnoDni}}
+Authorization: Bearer {{director_token}}
 Accept: application/json
 
 ### 12. Listar Inscripciones por DNI de Alumno PAGINADO (PaginaDTO<InscripcionResponseDTO>)
 GET {{baseUrl}}/inscripciones?alumnoDni={{alumnoDni}}&page=1&size=10
+Authorization: Bearer {{director_token}}
 Accept: application/json
 
 ### 13. Actualizar inscripción (ej. dar de baja lógica con activo: false)
 PUT {{baseUrl}}/inscripciones
+Authorization: Bearer {{director_token}}
 Content-Type: application/json
 
 {
@@ -105,6 +136,7 @@ Content-Type: application/json
 # IMPORTANTE: el AnioLectivo de cicloAnteriorId debe haber finalizado (fechaFin <= hoy)
 # y los DNIs indicados deben tener inscripcion activo = true en cicloAnteriorId.
 POST {{baseUrl}}/inscripciones/migracion
+Authorization: Bearer {{director_token}}
 Content-Type: application/json
 
 {

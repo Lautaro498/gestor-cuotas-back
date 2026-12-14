@@ -4,7 +4,6 @@ import jakarta.persistence.EntityManager;
 import org.universidadJPA.dto.PageRequest;
 import org.universidadJPA.dto.PaginaDTO;
 import org.universidadJPA.entities.Alumno;
-import org.universidadJPA.entities.Beca;
 import org.universidadJPA.entities.BecaAlumno;
 
 import java.time.LocalDate;
@@ -12,6 +11,7 @@ import java.util.List;
 import java.util.Map;
 
 public class DataBecaAlumno extends DataGenerico<BecaAlumno> {
+
     public DataBecaAlumno() {
         super(BecaAlumno.class);
     }
@@ -21,12 +21,13 @@ public class DataBecaAlumno extends DataGenerico<BecaAlumno> {
         return "e.fechaDesde DESC, e.id DESC";
     }
 
-
     /**
-    * Busca todas las becasAlumno activas en la fecha dada. Dado que por negocio un alumno puede
-    * tener unicamente una sola beca en un momento determinado, devuelve una beca que es la activa.
+     * Busca la beca activa de un alumno en una fecha dada.
      */
     public BecaAlumno findByAlumnoAndFecha(Alumno a, LocalDate fecha) {
+        if (a == null || a.getDni() == null || fecha == null) {
+            throw new IllegalArgumentException("Debe indicar un alumno y una fecha validos.");
+        }
         EntityManager em = EntityManagerUtil.getEntityManager();
         try {
             String jpql = "SELECT ba FROM BecaAlumno ba " +
@@ -40,12 +41,17 @@ public class DataBecaAlumno extends DataGenerico<BecaAlumno> {
                     .setMaxResults(1)
                     .getResultList();
             return resultados.isEmpty() ? null : resultados.getFirst();
+        } catch (Exception e) {
+            throw traducirErrorPersistencia(e, "Error al buscar beca vigente para el alumno");
         } finally {
             em.close();
         }
     }
 
     public boolean existeSolapamiento(Alumno a, LocalDate nuevaDesde, LocalDate nuevaHasta) {
+        if (a == null || a.getDni() == null || nuevaDesde == null) {
+            throw new IllegalArgumentException("Debe indicar alumno y fechaDesde validos para validar solapamiento.");
+        }
         EntityManager em = EntityManagerUtil.getEntityManager();
         try {
             StringBuilder jpql = new StringBuilder(
@@ -66,6 +72,8 @@ public class DataBecaAlumno extends DataGenerico<BecaAlumno> {
 
             Long count = query.getSingleResult();
             return count != null && count > 0;
+        } catch (Exception e) {
+            throw traducirErrorPersistencia(e, "Error al verificar solapamiento de becas");
         } finally {
             if (em.isOpen()) {
                 em.close();
@@ -87,7 +95,7 @@ public class DataBecaAlumno extends DataGenerico<BecaAlumno> {
                     .setParameter("dni", alumno.getDni())
                     .getResultList();
         } catch (Exception e) {
-            throw new RuntimeException("Error al buscar las becas por alumno: " + e.getMessage());
+            throw traducirErrorPersistencia(e, "Error al buscar las becas por alumno");
         } finally {
             if (em.isOpen()) {
                 em.close();

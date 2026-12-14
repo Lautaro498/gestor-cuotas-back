@@ -31,13 +31,13 @@ public class ControllerGenerico<T extends EntityInterface, D extends  DataGeneri
         }
     }
 
-    public T add(T entidad) throws Exception {
+    public T add(T entidad) {
         // Comportamiento por defecto: guardar sin hacer preguntas
         return dao.add(entidad);
     }
 
 
-    public List<T> getAll() throws Exception {
+    public List<T> getAll() {
         return dao.getAll();
     }
 
@@ -45,11 +45,11 @@ public class ControllerGenerico<T extends EntityInterface, D extends  DataGeneri
         return dao.getById(entidad);
     }
 
-    public void delete(T entidad) throws Exception {
+    public void delete(T entidad) {
         dao.delete(entidad);
     }
 
-    public T update(T entidad) throws Exception {
+    public T update(T entidad) {
         return dao.update(entidad);
     }
 

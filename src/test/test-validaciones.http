@@ -2,11 +2,29 @@
 @alumnoDni = 40123456
 
 ### ==========================================
+### 0. AUTENTICACION (Obtiene JWT de DIRECTOR)
+### ==========================================
+POST {{baseUrl}}/auth/login
+Content-Type: application/json
+
+{
+  "email": "director@universidad.edu",
+  "password": "admin123"
+}
+
+> {%
+    if (response.status === 200 && response.body.token) {
+        client.global.set("director_token", response.body.token);
+    }
+%}
+
+### ==========================================
 ### VALIDACIONES DE NEGOCIO Y CASOS BORDE
 ### ==========================================
 
 ### [TEST 1] AnioLectivo - Debe FALLAR (400) porque inicio > fin
 POST {{baseUrl}}/anioslectivos
+Authorization: Bearer {{director_token}}
 Content-Type: application/json
 
 {
@@ -17,6 +35,7 @@ Content-Type: application/json
 
 ### [TEST 2] AnioLectivo - Debe PASAR (201)
 POST {{baseUrl}}/anioslectivos
+Authorization: Bearer {{director_token}}
 Content-Type: application/json
 
 {
@@ -27,6 +46,7 @@ Content-Type: application/json
 
 ### [TEST 3] Beca - Debe FALLAR (400) descuento fuera de rango
 POST {{baseUrl}}/becas
+Authorization: Bearer {{director_token}}
 Content-Type: application/json
 
 {
@@ -37,6 +57,7 @@ Content-Type: application/json
 
 ### [TEST 4] Beca - Debe FALLAR (400) sin descuento (no debe tirar NPE)
 POST {{baseUrl}}/becas
+Authorization: Bearer {{director_token}}
 Content-Type: application/json
 
 {
@@ -46,6 +67,7 @@ Content-Type: application/json
 
 ### [TEST 5] Beca - Debe PASAR (201) con todos los campos
 POST {{baseUrl}}/becas
+Authorization: Bearer {{director_token}}
 Content-Type: application/json
 
 {
@@ -56,6 +78,7 @@ Content-Type: application/json
 
 ### [TEST 6] BecaAlumno - Debe FALLAR (400) fechaHasta < fechaDesde
 POST {{baseUrl}}/becaalumno
+Authorization: Bearer {{director_token}}
 Content-Type: application/json
 
 {
@@ -70,6 +93,7 @@ Content-Type: application/json
 
 ### [TEST 7] Cuota - Debe FALLAR (400) mes invalido (valida que CuotaServlet use CuotaController)
 POST {{baseUrl}}/cuotas
+Authorization: Bearer {{director_token}}
 Content-Type: application/json
 
 {
@@ -81,6 +105,7 @@ Content-Type: application/json
 
 ### [TEST 8] Cuota - Debe PASAR (201) calculando descuento e importe automaticamente
 POST {{baseUrl}}/cuotas
+Authorization: Bearer {{director_token}}
 Content-Type: application/json
 
 {
@@ -93,6 +118,7 @@ Content-Type: application/json
 
 ### [TEST 9] Pago - Debe FALLAR (400) fecha futura
 POST {{baseUrl}}/pagos
+Authorization: Bearer {{director_token}}
 Content-Type: application/json
 
 {
@@ -102,8 +128,9 @@ Content-Type: application/json
   "importe": 1000.00
 }
 
-### [TEST 10] Pago - Debe FALLAR (400) inmutabilidad en PUT
+### [TEST 10] Pago - Debe FALLAR (409 Conflict) inmutabilidad en PUT
 PUT {{baseUrl}}/pagos
+Authorization: Bearer {{director_token}}
 Content-Type: application/json
 
 {
@@ -112,8 +139,9 @@ Content-Type: application/json
   "importe": 500.00
 }
 
-### [TEST 11] Pago - Debe FALLAR (400) inmutabilidad en DELETE
+### [TEST 11] Pago - Debe FALLAR (409 Conflict) inmutabilidad en DELETE
 DELETE {{baseUrl}}/pagos
+Authorization: Bearer {{director_token}}
 Content-Type: application/json
 
 {
@@ -122,53 +150,64 @@ Content-Type: application/json
 
 ### [TEST 12] Pago - Consultar DTO agrupado por cuota
 GET {{baseUrl}}/pagos?cuotaId=1
+Authorization: Bearer {{director_token}}
 Accept: application/json
 
 ### [TEST 13] BecaAlumno - Verificar BecaAlumnoResponseDTO plano (alumnoDni, becaId, becaTipo, becaDescuento)
 GET {{baseUrl}}/becaalumno
+Authorization: Bearer {{director_token}}
 Accept: application/json
 
 ### [TEST 14] BecaAlumno - Filtrar becas asignadas por DNI de alumno
 GET {{baseUrl}}/becaalumno?alumnoDni={{alumnoDni}}
+Authorization: Bearer {{director_token}}
 Accept: application/json
 
 ### [TEST 15] BecaAlumno - Filtrar becas por alumno PAGINADO (PaginaDTO<BecaAlumnoResponseDTO>)
 GET {{baseUrl}}/becaalumno?alumnoDni={{alumnoDni}}&page=1&size=10
+Authorization: Bearer {{director_token}}
 Accept: application/json
 
 ### [TEST 16] Inscripciones - Verificar InscripcionResponseDTO plano (alumnoDni, cicloLectivoId)
 GET {{baseUrl}}/inscripciones
+Authorization: Bearer {{director_token}}
 Accept: application/json
 
 ### [TEST 17] Inscripciones - Filtrar inscripciones por DNI de alumno
 GET {{baseUrl}}/inscripciones?alumnoDni={{alumnoDni}}
+Authorization: Bearer {{director_token}}
 Accept: application/json
 
 ### [TEST 18] Alumnos - Listado general PAGINADO (PaginaDTO<Alumno>)
 GET {{baseUrl}}/alumnos?page=1&size=10
+Authorization: Bearer {{director_token}}
 Accept: application/json
 
 ### [TEST 19] Alumnos - Filtro por apellido PAGINADO (case-insensitive)
 GET {{baseUrl}}/alumnos?apellido=bran&page=1&size=10
+Authorization: Bearer {{director_token}}
 Accept: application/json
 
 ### [TEST 20] Paginacion - Debe FALLAR (400) cuando page < 1
 GET {{baseUrl}}/alumnos?page=0&size=10
+Authorization: Bearer {{director_token}}
 Accept: application/json
 
 ### [TEST 21] Paginacion - Debe FALLAR (400) cuando size > 100
 GET {{baseUrl}}/cuotas?alumnoDni={{alumnoDni}}&page=1&size=150
+Authorization: Bearer {{director_token}}
 Accept: application/json
 
 ### [TEST 22] Usuarios - Debe FALLAR (400) cuando falta rol o password
 POST {{baseUrl}}/usuarios
+Authorization: Bearer {{director_token}}
 Content-Type: application/json
 
 {
   "email": "incompleto@universidad.edu"
 }
 
-### [TEST 23] Auth - Debe FALLAR (400) cuando faltan credenciales
+### [TEST 23] Auth - Debe FALLAR (400) cuando faltan credenciales (endpoint publico)
 POST {{baseUrl}}/auth/login
 Content-Type: application/json
 
@@ -176,8 +215,9 @@ Content-Type: application/json
   "email": ""
 }
 
-### [TEST 24] Alumno-Usuario - Debe FALLAR (400) al vincular usuario inexistente
+### [TEST 24] Alumno-Usuario - Debe FALLAR (404 Not Found) al vincular usuario inexistente
 PUT {{baseUrl}}/alumnos/{{alumnoDni}}/usuario
+Authorization: Bearer {{director_token}}
 Content-Type: application/json
 
 {

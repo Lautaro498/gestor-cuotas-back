@@ -93,9 +93,12 @@
             <version>0.10.2</version>
         </dependency>
 
-
-
-
+        <!-- Logging: SLF4J (interfaz) + Logback (implementacion) -->
+        <dependency>
+            <groupId>ch.qos.logback</groupId>
+            <artifactId>logback-classic</artifactId>
+            <version>1.5.12</version>
+        </dependency>
     </dependencies>
 
 

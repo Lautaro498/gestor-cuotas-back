@@ -4,18 +4,16 @@ import jakarta.persistence.EntityManager;
 import jakarta.persistence.LockModeType;
 import org.universidadJPA.entities.Cuota;
 import org.universidadJPA.entities.Pago;
+import org.universidadJPA.exceptions.RecursoNoEncontradoException;
+import org.universidadJPA.exceptions.ReglaNegocioException;
 
 import java.math.BigDecimal;
 import java.util.List;
-import java.util.Set;
 
 public class DataPago extends DataGenerico<Pago> {
 
-    DataCuota daoCuota;
-
     public DataPago() {
         super(Pago.class);
-        daoCuota = new DataCuota();
     }
 
     @Override
@@ -24,6 +22,9 @@ public class DataPago extends DataGenerico<Pago> {
     }
 
     public BigDecimal getTotalPagadoPorCuota(Cuota cuota) {
+        if (cuota == null || cuota.getId() == null) {
+            throw new IllegalArgumentException("Debe indicar una cuota con ID valido.");
+        }
         EntityManager em = EntityManagerUtil.getEntityManager();
         try {
             BigDecimal total = em.createQuery(
@@ -32,6 +33,8 @@ public class DataPago extends DataGenerico<Pago> {
                     .setParameter("cuotaId", cuota.getId())
                     .getSingleResult();
             return total != null ? total : BigDecimal.ZERO;
+        } catch (Exception e) {
+            throw traducirErrorPersistencia(e, "Error al calcular el total pagado de la cuota");
         } finally {
             em.close();
         }
@@ -51,7 +54,7 @@ public class DataPago extends DataGenerico<Pago> {
             // evitando que dos pagos simultaneos (ej. caja + webhook) superen el saldo
             Cuota cuota = em.find(Cuota.class, p.getCuota().getId(), LockModeType.PESSIMISTIC_WRITE);
             if (cuota == null) {
-                throw new IllegalArgumentException("La cuota a pagar es inexistente.");
+                throw new RecursoNoEncontradoException("La cuota a pagar es inexistente.");
             }
 
             // Regla de dominio centralizada en la entidad (valida saldo y actualiza pagoCompleto)
@@ -61,18 +64,17 @@ public class DataPago extends DataGenerico<Pago> {
             em.persist(p);
 
             em.getTransaction().commit();
+            logger.info("TX COMMIT [PAGO] pagoId={} cuotaId={} importe={} pagoCompleto={}",
+                    p.getId(), cuota.getId(), p.getImporte(), cuota.getPagoCompleto());
             return p;
 
-        } catch (IllegalArgumentException | IllegalStateException e) {
-            if (em.getTransaction().isActive()) {
-                em.getTransaction().rollback();
-            }
-            throw e; // Sube el mensaje limpio de negocio hacia el Servlet
         } catch (Exception e) {
             if (em.getTransaction().isActive()) {
                 em.getTransaction().rollback();
+                logger.warn("TX ROLLBACK [PAGO] cuotaId={} importe={} motivo={}",
+                        p.getCuota().getId(), p.getImporte(), e.getMessage());
             }
-            throw new RuntimeException("Error al registrar el pago: " + e.getMessage(), e);
+            throw traducirErrorPersistencia(e, "Error al registrar el pago");
         } finally {
             if (em.isOpen()) {
                 em.close();
@@ -82,15 +84,18 @@ public class DataPago extends DataGenerico<Pago> {
 
     @Override
     public Pago update(Pago entidad) {
-        throw new RuntimeException("No es posible actualizar un pago registrado");
+        throw new ReglaNegocioException("No es posible actualizar un pago registrado.");
     }
 
     @Override
     public void delete(Pago entidad) {
-        throw new RuntimeException("No es posible eliminar un pago registrado");
+        throw new ReglaNegocioException("No es posible eliminar un pago registrado.");
     }
 
     public List<Pago> getByCuota(Cuota cuota) {
+        if (cuota == null || cuota.getId() == null) {
+            throw new IllegalArgumentException("Debe indicar una cuota con ID valido.");
+        }
         EntityManager em = EntityManagerUtil.getEntityManager();
         try {
             return em.createQuery(
@@ -99,12 +104,9 @@ public class DataPago extends DataGenerico<Pago> {
                     .setParameter("cuotaId", cuota.getId())
                     .getResultList();
         } catch (Exception e) {
-            throw new RuntimeException("Error al listar pagos por cuota: " + e.getMessage());
-        }
-        finally {
+            throw traducirErrorPersistencia(e, "Error al listar pagos por cuota");
+        } finally {
             em.close();
         }
     }
-
-
 }

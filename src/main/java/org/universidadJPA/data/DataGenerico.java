@@ -1,35 +1,92 @@
 package org.universidadJPA.data;
+
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.TypedQuery;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.universidadJPA.dto.PageRequest;
 import org.universidadJPA.dto.PaginaDTO;
 import org.universidadJPA.entities.EntityInterface;
+import org.universidadJPA.exceptions.AppException;
+import org.universidadJPA.exceptions.AutenticacionException;
+import org.universidadJPA.exceptions.RecursoNoEncontradoException;
+import org.universidadJPA.exceptions.ReglaNegocioException;
 
+import java.sql.SQLException;
 import java.util.List;
 import java.util.Map;
 
 public class DataGenerico<T extends EntityInterface> {
 
-    // Almacena el tipo de clase (Ej. Alumno.class) para saber a qué tabla apuntar
+    protected final Logger logger = LoggerFactory.getLogger(getClass());
+
+    // Almacena el tipo de clase (Ej. Alumno.class) para saber a que tabla apuntar
     private final Class<T> claseEntidad;
 
     public DataGenerico(Class<T> claseEntidad) {
         this.claseEntidad = claseEntidad;
     }
 
+    /**
+     * Traduce errores tecnicos de JPA/PostgreSQL a excepciones unificadas de la aplicacion.
+     * Nunca re-envuelve excepciones de negocio/validacion ya clasificadas.
+     */
+    protected RuntimeException traducirErrorPersistencia(Exception e, String contextoTecnico) {
+        if (e instanceof IllegalArgumentException
+                || e instanceof IllegalStateException
+                || e instanceof RecursoNoEncontradoException
+                || e instanceof ReglaNegocioException
+                || e instanceof AutenticacionException
+                || e instanceof AppException) {
+            return (RuntimeException) e;
+        }
+
+        String sqlState = extraerSqlState(e);
+        if ("23505".equals(sqlState)) {
+            return new ReglaNegocioException("Ya existe un registro con los mismos datos unicos.", e);
+        }
+        if ("23503".equals(sqlState)) {
+            return new ReglaNegocioException(
+                    "No se puede completar la operacion porque existen registros asociados.", e);
+        }
+        if ("23502".equals(sqlState)) {
+            return new IllegalArgumentException("Faltan datos obligatorios para completar la operacion.");
+        }
+
+        return new AppException(contextoTecnico, e);
+    }
+
+    // Throwable encadena causas como una lista enlazada mediante getCause() (JPA -> Hibernate -> Driver JDBC);
+    // el while recorre esa cadena hasta encontrar la SQLException subyacente y leer su SQLState.
+    protected static String extraerSqlState(Throwable e) {
+        Throwable actual = e;
+        while (actual != null) {
+            if (actual instanceof SQLException sqlEx && sqlEx.getSQLState() != null) {
+                return sqlEx.getSQLState();
+            }
+            actual = actual.getCause();
+        }
+        return null;
+    }
+
     // 1. CREATE - Inserta un nuevo registro
     public T add(T entidad) {
+        if (entidad == null) {
+            throw new IllegalArgumentException("La entidad a guardar no puede ser nula.");
+        }
         EntityManager em = EntityManagerUtil.getEntityManager();
         try {
             em.getTransaction().begin();
             em.persist(entidad);
             em.getTransaction().commit();
+            logger.info("TX COMMIT [ADD] entidad={} id={}", claseEntidad.getSimpleName(), entidad.getId());
             return entidad;
         } catch (Exception e) {
             if (em.getTransaction().isActive()) {
                 em.getTransaction().rollback();
+                logger.warn("TX ROLLBACK [ADD] entidad={} motivo={}", claseEntidad.getSimpleName(), e.getMessage());
             }
-            throw new RuntimeException("Error al guardar: " + e.getMessage());
+            throw traducirErrorPersistencia(e, "Error al guardar " + claseEntidad.getSimpleName());
         } finally {
             em.close();
         }
@@ -39,88 +96,88 @@ public class DataGenerico<T extends EntityInterface> {
     public List<T> getAll() {
         EntityManager em = EntityManagerUtil.getEntityManager();
         try {
-            // Construye el JPQL dinámicamente: "SELECT a FROM Alumno a"
+            // Construye el JPQL dinamicamente: "SELECT e FROM Alumno e"
             String jpql = "SELECT e FROM " + claseEntidad.getSimpleName() + " e";
             return em.createQuery(jpql, claseEntidad).getResultList();
         } catch (Exception e) {
-            throw new RuntimeException("Error al Listar Todos: " + e.getMessage());
-        }
-        finally {
+            throw traducirErrorPersistencia(e, "Error al listar todos los registros de " + claseEntidad.getSimpleName());
+        } finally {
             em.close();
         }
     }
 
     // 3. READ ONE - Busca un registro por su Clave Primaria (ID)
     public T getById(T entidad) {
-
+        if (entidad == null || entidad.getId() == null) {
+            throw new IllegalArgumentException("Debe indicar un ID valido para realizar la busqueda.");
+        }
         EntityManager em = EntityManagerUtil.getEntityManager();
         try {
-            if (entidad == null || entidad.getId() == null) {
-                throw new RuntimeException("No se puede buscar un objeto sin ID o vacio");
-            }
             return em.find(claseEntidad, entidad.getId());
         } catch (Exception e) {
-            throw new RuntimeException("Error al obtener por ID: " + e.getMessage());
-        }
-        finally {
+            throw traducirErrorPersistencia(e, "Error al obtener " + claseEntidad.getSimpleName() + " por ID");
+        } finally {
             em.close();
         }
     }
 
     // 4. UPDATE - Modifica un registro existente
     public T update(T entidad) {
+        if (entidad == null || entidad.getId() == null) {
+            throw new IllegalArgumentException("Debe indicar un ID valido para actualizar el registro.");
+        }
         EntityManager em = EntityManagerUtil.getEntityManager();
-        T entidadActualizada = null;
         try {
-            if (entidad == null || entidad.getId() == null) {
-                throw new RuntimeException("No se puede buscar un objeto sin ID o vacio");
-            }
             em.getTransaction().begin();
 
             Integer idFisico = entidad.getId();
-
-            // Verificamos que realmente exista en la base antes de pisarlo
             T objetoEnBD = em.find(claseEntidad, idFisico);
-
-            if (objetoEnBD != null) {
-                entidadActualizada = em.merge(entidad);
-                System.out.println("Actualizado correctamente el registro con ID: " + idFisico);
-            } else {
-
-                throw new RuntimeException("El registro no existe.");
+            if (objetoEnBD == null) {
+                throw new RecursoNoEncontradoException(
+                        "No existe un registro de " + claseEntidad.getSimpleName() + " con ID " + idFisico + ".");
             }
 
+            T entidadActualizada = em.merge(entidad);
             em.getTransaction().commit();
+            logger.info("TX COMMIT [UPDATE] entidad={} id={}", claseEntidad.getSimpleName(), idFisico);
+            return entidadActualizada;
 
         } catch (Exception e) {
             if (em.getTransaction().isActive()) {
                 em.getTransaction().rollback();
-            };
-            e.printStackTrace();
-            throw new RuntimeException("Error al actualizar entidad: " + e.getMessage());
+                logger.warn("TX ROLLBACK [UPDATE] entidad={} id={} motivo={}",
+                        claseEntidad.getSimpleName(), entidad.getId(), e.getMessage());
+            }
+            throw traducirErrorPersistencia(e, "Error al actualizar " + claseEntidad.getSimpleName());
         } finally {
             em.close();
         }
-        return entidadActualizada;
-
-
     }
 
-    // 5. DELETE - Elimina un registro (Buscándolo primero por ID)
+    // 5. DELETE - Elimina un registro (Buscandolo primero por ID)
     public void delete(T entidad) {
+        if (entidad == null || entidad.getId() == null) {
+            throw new IllegalArgumentException("Debe indicar un ID valido para eliminar el registro.");
+        }
         EntityManager em = EntityManagerUtil.getEntityManager();
         try {
             em.getTransaction().begin();
-            T encontrada = em.find(claseEntidad, entidad.getId());
-            if (encontrada != null) {
-                em.remove(encontrada);
+            Integer idFisico = entidad.getId();
+            T encontrada = em.find(claseEntidad, idFisico);
+            if (encontrada == null) {
+                throw new RecursoNoEncontradoException(
+                        "No existe un registro de " + claseEntidad.getSimpleName() + " con ID " + idFisico + ".");
             }
+            em.remove(encontrada);
             em.getTransaction().commit();
+            logger.info("TX COMMIT [DELETE] entidad={} id={}", claseEntidad.getSimpleName(), idFisico);
         } catch (Exception e) {
             if (em.getTransaction().isActive()) {
                 em.getTransaction().rollback();
-            };
-            throw new RuntimeException("Error al eliminar: " + e.getMessage());
+                logger.warn("TX ROLLBACK [DELETE] entidad={} id={} motivo={}",
+                        claseEntidad.getSimpleName(), entidad.getId(), e.getMessage());
+            }
+            throw traducirErrorPersistencia(e, "Error al eliminar " + claseEntidad.getSimpleName());
         } finally {
             em.close();
         }
@@ -149,7 +206,7 @@ public class DataGenerico<T extends EntityInterface> {
      *                    a la consulta de conteo como a la de datos. Puede ser {@code null} o vacio.
      * @param paginacion  Objeto {@link PageRequest} ya validado con el numero de pagina y el tamanio.
      * @return {@link PaginaDTO} con los registros de la pagina solicitada y el total de elementos/paginas.
-     * @throws RuntimeException Si ocurre un error al construir o ejecutar las consultas en JPA.
+     * @throws AppException Si ocurre un error tecnico al construir o ejecutar las consultas en JPA.
      */
     protected PaginaDTO<T> ejecutarPaginado(
             String whereJpql,
@@ -199,7 +256,7 @@ public class DataGenerico<T extends EntityInterface> {
 
             return new PaginaDTO<>(items, paginacion.getPage(), paginacion.getSize(), total);
         } catch (Exception e) {
-            throw new RuntimeException("Error al consultar paginado en " + claseEntidad.getSimpleName() + ": " + e.getMessage(), e);
+            throw traducirErrorPersistencia(e, "Error al consultar paginado en " + claseEntidad.getSimpleName());
         } finally {
             em.close();
         }
@@ -208,6 +265,4 @@ public class DataGenerico<T extends EntityInterface> {
     public PaginaDTO<T> getAllPaginado(PageRequest paginacion) {
         return ejecutarPaginado("", getDefaultOrderBy(), Map.of(), paginacion);
     }
-
-
 }

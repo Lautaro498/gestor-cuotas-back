@@ -10,6 +10,7 @@ import org.universidadJPA.dto.PaginaDTO;
 import org.universidadJPA.entities.Alumno;
 import org.universidadJPA.entities.BecaAlumno;
 import org.universidadJPA.entities.Rol;
+import org.universidadJPA.util.HttpErrorUtil;
 
 import java.io.IOException;
 import java.util.List;
@@ -84,13 +85,8 @@ public class BecaAlumnoServlet extends ServletGenerico<BecaAlumno, BecaAlumnoCon
                     resp.getWriter().print(gson.toJson(toResponseList(becas)));
                 }
 
-            } catch (NumberFormatException e) {
-                resp.setStatus(HttpServletResponse.SC_BAD_REQUEST);
-                resp.getWriter().print("{\"error\": \"El parametro alumnoDni debe ser un numero entero valido.\"}");
             } catch (Exception e) {
-                resp.setStatus(HttpServletResponse.SC_BAD_REQUEST);
-                String mensaje = (e.getMessage() != null) ? e.getMessage().replace("\"", "'") : "Error en la solicitud";
-                resp.getWriter().print("{\"error\": \"" + mensaje + "\"}");
+                HttpErrorUtil.manejarExcepcion(req, resp, e);
             }
             return;
         }

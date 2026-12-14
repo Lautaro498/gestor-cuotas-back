@@ -5,7 +5,10 @@ import com.auth0.jwt.interfaces.DecodedJWT;
 import jakarta.servlet.*;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.universidadJPA.entities.Rol;
+import org.universidadJPA.util.HttpErrorUtil;
 import org.universidadJPA.util.JwtUtil;
 
 import java.io.IOException;
@@ -16,6 +19,8 @@ import java.io.IOException;
  * que las respuestas 401 incluyan cabeceras CORS validas para Angular.
  */
 public class AuthFilter implements Filter {
+
+    private static final Logger logger = LoggerFactory.getLogger(AuthFilter.class);
 
     @Override
     public void doFilter(ServletRequest request, ServletResponse response, FilterChain chain)
@@ -42,13 +47,13 @@ public class AuthFilter implements Filter {
         // Paso 2: Extraccion del token Bearer
         String authHeader = req.getHeader("Authorization");
         if (authHeader == null || !authHeader.startsWith("Bearer ")) {
-            escribirUnauthorized(resp, "Token requerido");
+            escribirUnauthorized(req, resp, "Token requerido");
             return;
         }
 
         String token = authHeader.substring("Bearer ".length()).trim();
         if (token.isEmpty()) {
-            escribirUnauthorized(resp, "Token requerido");
+            escribirUnauthorized(req, resp, "Token requerido");
             return;
         }
 
@@ -59,7 +64,7 @@ public class AuthFilter implements Filter {
             String rolStr = JwtUtil.extraerRol(jwt);
 
             if (usuarioId == null || rolStr == null || rolStr.isBlank()) {
-                escribirUnauthorized(resp, "Token invalido o incompleto");
+                escribirUnauthorized(req, resp, "Token invalido o incompleto");
                 return;
             }
 
@@ -72,14 +77,12 @@ public class AuthFilter implements Filter {
             chain.doFilter(request, response);
 
         } catch (JWTVerificationException | IllegalArgumentException e) {
-            escribirUnauthorized(resp, "Token invalido o expirado");
+            escribirUnauthorized(req, resp, "Token invalido o expirado");
         }
     }
 
-    private void escribirUnauthorized(HttpServletResponse resp, String mensaje) throws IOException {
-        resp.setStatus(HttpServletResponse.SC_UNAUTHORIZED);
-        resp.setContentType("application/json");
-        resp.setCharacterEncoding("UTF-8");
-        resp.getWriter().print("{\"error\": \"" + mensaje + "\"}");
+    private void escribirUnauthorized(HttpServletRequest req, HttpServletResponse resp, String mensaje) throws IOException {
+        logger.warn("HTTP 401 [AuthFilter] {} {}: {}", req.getMethod(), req.getRequestURI(), mensaje);
+        HttpErrorUtil.escribirError(resp, HttpServletResponse.SC_UNAUTHORIZED, mensaje);
     }
 }

@@ -2,23 +2,44 @@
 @cursoId = 1
 
 ### ==========================================
+### 0. AUTENTICACION (Obtiene JWT de DIRECTOR)
+### ==========================================
+POST {{baseUrl}}/auth/login
+Content-Type: application/json
+
+{
+  "email": "director@universidad.edu",
+  "password": "admin123"
+}
+
+> {%
+    if (response.status === 200 && response.body.token) {
+        client.global.set("director_token", response.body.token);
+    }
+%}
+
+### ==========================================
 ### CURSOS API
 ### ==========================================
 
 ### 1. Obtener todos los cursos (clásico)
 GET {{baseUrl}}/cursos
+Authorization: Bearer {{director_token}}
 Accept: application/json
 
 ### 2. Obtener todos los cursos (paginado)
 GET {{baseUrl}}/cursos?page=1&size=10
+Authorization: Bearer {{director_token}}
 Accept: application/json
 
 ### 3. Obtener un curso específico
 GET {{baseUrl}}/cursos/{{cursoId}}
+Authorization: Bearer {{director_token}}
 Accept: application/json
 
 ### 4. Crear un nuevo curso (nivel y division son enteros)
 POST {{baseUrl}}/cursos
+Authorization: Bearer {{director_token}}
 Content-Type: application/json
 
 {
@@ -34,6 +55,7 @@ Content-Type: application/json
 
 ### 5. Modificar un curso existente (nivel y division deben ser enteros)
 PUT {{baseUrl}}/cursos
+Authorization: Bearer {{director_token}}
 Content-Type: application/json
 
 {
@@ -44,6 +66,7 @@ Content-Type: application/json
 
 ### 6. Eliminar un curso (el ID va en el body)
 DELETE {{baseUrl}}/cursos
+Authorization: Bearer {{director_token}}
 Content-Type: application/json
 
 {

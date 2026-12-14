@@ -2,6 +2,9 @@ package org.universidadJPA.controller;
 
 import org.universidadJPA.data.DataUsuario;
 import org.universidadJPA.entities.Usuario;
+import org.universidadJPA.exceptions.AutenticacionException;
+import org.universidadJPA.exceptions.RecursoNoEncontradoException;
+import org.universidadJPA.exceptions.ReglaNegocioException;
 import org.universidadJPA.util.PasswordUtil;
 
 public class UsuarioController extends ControllerGenerico<Usuario, DataUsuario> {
@@ -10,7 +13,7 @@ public class UsuarioController extends ControllerGenerico<Usuario, DataUsuario> 
         super(new DataUsuario());
     }
 
-    public Usuario crearUsuario(Usuario u, String passwordPlano) throws Exception {
+    public Usuario crearUsuario(Usuario u, String passwordPlano) {
         super.validarEntidad(u);
         if (passwordPlano == null || passwordPlano.isBlank()) {
             throw new IllegalArgumentException("La contrasena es obligatoria.");
@@ -20,7 +23,7 @@ public class UsuarioController extends ControllerGenerico<Usuario, DataUsuario> 
     }
 
     @Override
-    public Usuario add(Usuario u) throws Exception {
+    public Usuario add(Usuario u) {
         super.validarEntidad(u);
 
         if (u.getEmail() == null || u.getEmail().isBlank()) {
@@ -36,7 +39,7 @@ public class UsuarioController extends ControllerGenerico<Usuario, DataUsuario> 
         u.setEmail(u.getEmail().trim().toLowerCase());
 
         if (((DataUsuario) dao).getByEmail(u) != null) {
-            throw new IllegalArgumentException("Ya existe un usuario registrado con el email " + u.getEmail());
+            throw new ReglaNegocioException("Ya existe un usuario registrado con el email " + u.getEmail());
         }
 
         // Si se llamo add() directamente con texto plano, lo hasheamos antes de persistir
@@ -48,7 +51,7 @@ public class UsuarioController extends ControllerGenerico<Usuario, DataUsuario> 
     }
 
     @Override
-    public Usuario update(Usuario u) throws Exception {
+    public Usuario update(Usuario u) {
         super.validarEntidad(u);
 
         if (u.getId() == null) {
@@ -57,7 +60,7 @@ public class UsuarioController extends ControllerGenerico<Usuario, DataUsuario> 
 
         Usuario existente = dao.getById(u);
         if (existente == null) {
-            throw new IllegalArgumentException("No existe un usuario con el ID " + u.getId());
+            throw new RecursoNoEncontradoException("No existe un usuario con el ID " + u.getId());
         }
 
         if (u.getEmail() != null && !u.getEmail().isBlank()) {
@@ -67,7 +70,7 @@ public class UsuarioController extends ControllerGenerico<Usuario, DataUsuario> 
                 filtroEmail.setEmail(nuevoEmail);
                 Usuario otro = ((DataUsuario) dao).getByEmail(filtroEmail);
                 if (otro != null && !otro.getId().equals(existente.getId())) {
-                    throw new IllegalArgumentException("Ya existe un usuario registrado con el email " + nuevoEmail);
+                    throw new ReglaNegocioException("Ya existe un usuario registrado con el email " + nuevoEmail);
                 }
                 existente.setEmail(nuevoEmail);
             }
@@ -92,11 +95,11 @@ public class UsuarioController extends ControllerGenerico<Usuario, DataUsuario> 
         Usuario usuarioEncontrado = ((DataUsuario) dao).getByEmail(u);
 
         if (usuarioEncontrado == null || !usuarioEncontrado.isActivo()) {
-            throw new IllegalArgumentException("Credenciales invalidas");
+            throw new AutenticacionException("Credenciales invalidas");
         }
 
         if (!PasswordUtil.verificar(passwordPlano, usuarioEncontrado.getPasswordHash())) {
-            throw new IllegalArgumentException("Credenciales invalidas");
+            throw new AutenticacionException("Credenciales invalidas");
         }
 
         return usuarioEncontrado;

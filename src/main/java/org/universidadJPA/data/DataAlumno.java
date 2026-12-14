@@ -10,7 +10,7 @@ import org.universidadJPA.entities.Usuario;
 import java.util.List;
 import java.util.Map;
 
-public class DataAlumno extends DataGenerico<Alumno>{
+public class DataAlumno extends DataGenerico<Alumno> {
 
     public DataAlumno() {
         super(Alumno.class);
@@ -21,19 +21,21 @@ public class DataAlumno extends DataGenerico<Alumno>{
         return "e.apellido ASC, e.nombre ASC, e.dni ASC";
     }
 
-    public List<Alumno> getByApellido(Alumno a) throws Exception{
+    public List<Alumno> getByApellido(Alumno a) {
+        if (a == null || a.getApellido() == null || a.getApellido().isBlank()) {
+            throw new IllegalArgumentException("Debe ingresar un apellido valido para filtrar.");
+        }
         EntityManager em = EntityManagerUtil.getEntityManager();
         try {
-            String apellidoBuscado = a.getApellido();
+            String apellidoBuscado = a.getApellido().trim();
             String jpql = "SELECT a FROM Alumno a WHERE a.apellido LIKE :apellido";
             TypedQuery<Alumno> query = em.createQuery(jpql, Alumno.class);
             query.setParameter("apellido", "%" + apellidoBuscado + "%");
 
             return query.getResultList();
-        } catch (Exception e){
-            throw new RuntimeException("Error [DataAlumno]}: " + e.getMessage());
-        }
-        finally {
+        } catch (Exception e) {
+            throw traducirErrorPersistencia(e, "Error al buscar alumnos por apellido");
+        } finally {
             em.close();
         }
     }
@@ -51,7 +53,7 @@ public class DataAlumno extends DataGenerico<Alumno>{
     }
 
     /**
-     * Devuelve una lista de alumnos pertenecientes a un usuario según su ID.
+     * Devuelve una lista de alumnos pertenecientes a un usuario segun su ID.
      * @param usuario - Con el ID cargado
      * @return listadoAlumnos - Coincidentes con ese usuario.
      */
@@ -67,7 +69,7 @@ public class DataAlumno extends DataGenerico<Alumno>{
 
             return query.getResultList();
         } catch (Exception e) {
-            throw new RuntimeException("Error al buscar alumnos por usuario: " + e.getMessage());
+            throw traducirErrorPersistencia(e, "Error al buscar alumnos por usuario");
         } finally {
             if (em.isOpen()) {
                 em.close();
@@ -97,7 +99,7 @@ public class DataAlumno extends DataGenerico<Alumno>{
                     .getSingleResult();
             return count != null && count > 0;
         } catch (Exception e) {
-            throw new RuntimeException("Error al verificar pertenencia alumno-usuario: " + e.getMessage());
+            throw traducirErrorPersistencia(e, "Error al verificar pertenencia alumno-usuario");
         } finally {
             if (em.isOpen()) {
                 em.close();

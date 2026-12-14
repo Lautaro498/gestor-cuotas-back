@@ -2,22 +2,26 @@ package org.universidadJPA.servlet;
 
 import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
-import com.google.gson.JsonSyntaxException;
 import jakarta.servlet.annotation.WebServlet;
 import jakarta.servlet.http.HttpServlet;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.universidadJPA.controller.UsuarioController;
 import org.universidadJPA.dto.LoginDTO;
 import org.universidadJPA.dto.LoginResponseDTO;
 import org.universidadJPA.entities.Usuario;
+import org.universidadJPA.exceptions.AutenticacionException;
+import org.universidadJPA.util.HttpErrorUtil;
 import org.universidadJPA.util.JwtUtil;
 
 import java.io.IOException;
-import java.util.Map;
 
 @WebServlet("/api/auth/login")
 public class AuthServlet extends HttpServlet {
+
+    private static final Logger logger = LoggerFactory.getLogger(AuthServlet.class);
 
     private final UsuarioController usuarioController = new UsuarioController();
     private final Gson gson = new GsonBuilder()
@@ -29,6 +33,8 @@ public class AuthServlet extends HttpServlet {
         resp.setContentType("application/json");
         resp.setCharacterEncoding("UTF-8");
 
+        String emailIntentado = "<desconocido>";
+
         try {
             // 1. Leer credenciales del body
             LoginDTO loginReq = gson.fromJson(req.getReader(), LoginDTO.class);
@@ -36,14 +42,14 @@ public class AuthServlet extends HttpServlet {
             if (loginReq == null
                     || loginReq.getEmail() == null || loginReq.getEmail().isBlank()
                     || loginReq.getPassword() == null || loginReq.getPassword().isBlank()) {
-                resp.setStatus(HttpServletResponse.SC_BAD_REQUEST);
-                resp.getWriter().print(gson.toJson(Map.of("error", "Email y contraseña requeridos")));
-                return;
+                throw new IllegalArgumentException("Email y contraseña requeridos");
             }
+
+            emailIntentado = loginReq.getEmail().trim().toLowerCase();
 
             // 2. Verificar usuario y contraseña con BCrypt
             Usuario usuarioFiltro = new Usuario();
-            usuarioFiltro.setEmail(loginReq.getEmail().trim());
+            usuarioFiltro.setEmail(emailIntentado);
 
             Usuario usuario = usuarioController.autenticar(usuarioFiltro, loginReq.getPassword());
 
@@ -51,19 +57,16 @@ public class AuthServlet extends HttpServlet {
             String token = JwtUtil.generarToken(usuario);
             LoginResponseDTO respuesta = new LoginResponseDTO(token, usuario.getEmail(), usuario.getRol());
 
+            logger.info("LOGIN OK email={} rol={}", usuario.getEmail(), usuario.getRol());
+
             resp.setStatus(HttpServletResponse.SC_OK);
             resp.getWriter().print(gson.toJson(respuesta));
 
-        } catch (JsonSyntaxException e) {
-            resp.setStatus(HttpServletResponse.SC_BAD_REQUEST);
-            resp.getWriter().print(gson.toJson(Map.of("error", "Formato JSON inválido")));
-        } catch (IllegalArgumentException e) {
-            // Credenciales incorrectas o usuario inactivo
-            resp.setStatus(HttpServletResponse.SC_UNAUTHORIZED);
-            resp.getWriter().print(gson.toJson(Map.of("error", "Credenciales inválidas")));
+        } catch (AutenticacionException e) {
+            logger.warn("LOGIN FAIL email={} motivo={}", emailIntentado, e.getMessage());
+            HttpErrorUtil.escribirError(resp, HttpServletResponse.SC_UNAUTHORIZED, e.getMessage());
         } catch (Exception e) {
-            resp.setStatus(HttpServletResponse.SC_INTERNAL_SERVER_ERROR);
-            resp.getWriter().print(gson.toJson(Map.of("error", "Error interno al iniciar sesión")));
+            HttpErrorUtil.manejarExcepcion(req, resp, e);
         }
     }
 }

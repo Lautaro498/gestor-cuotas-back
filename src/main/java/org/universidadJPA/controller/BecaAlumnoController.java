@@ -8,6 +8,8 @@ import org.universidadJPA.dto.PaginaDTO;
 import org.universidadJPA.entities.Alumno;
 import org.universidadJPA.entities.Beca;
 import org.universidadJPA.entities.BecaAlumno;
+import org.universidadJPA.exceptions.RecursoNoEncontradoException;
+import org.universidadJPA.exceptions.ReglaNegocioException;
 
 import java.time.LocalDate;
 import java.util.List;
@@ -23,17 +25,15 @@ public class BecaAlumnoController extends ControllerGenerico<BecaAlumno, DataBec
     }
 
     /**
-     *
      * Verifica que exista Beca y Alumno, la FechaHasta mayor a actual y mayor a fechaDesde. Si no existe fechaDesde o es menor
      * a la fecha actual, se le asigna la fechaActual.
-     * Vericia que el Alumno no tenga ninguna Beca activa para la fecha de Inicio de la nueva Beca.
+     * Verifica que el Alumno no tenga ninguna Beca activa para la fecha de Inicio de la nueva Beca.
      *
-     * @param becaAlumno
-     * @return
-     * @throws Exception
+     * @param becaAlumno Entidad de asignacion de beca a alumno
+     * @return BecaAlumno registrada
      */
     @Override
-    public BecaAlumno add(BecaAlumno becaAlumno) throws Exception {
+    public BecaAlumno add(BecaAlumno becaAlumno) {
         super.validarEntidad(becaAlumno);
 
         if(becaAlumno.getFechaDesde() == null || becaAlumno.getFechaDesde().isBefore(LocalDate.now())) {
@@ -47,12 +47,12 @@ public class BecaAlumnoController extends ControllerGenerico<BecaAlumno, DataBec
 
         Beca beca = becaDao.getById(becaAlumno.getBeca());
         if(beca==null) {
-            throw new IllegalArgumentException("Beca Inexistente");
+            throw new RecursoNoEncontradoException("Beca inexistente");
         }
 
         Alumno alumno = alumnoDao.getById(becaAlumno.getAlumno());
         if (alumno == null ) {
-            throw new IllegalArgumentException("Alumno inexistente");
+            throw new RecursoNoEncontradoException("Alumno inexistente");
         }
 
         //Si el alumnoTiene una Beca con fecha_Hasta == null o fecha_Hasta posterior a la fechaDesde del
@@ -62,7 +62,7 @@ public class BecaAlumnoController extends ControllerGenerico<BecaAlumno, DataBec
         boolean solapamiento = ((DataBecaAlumno) dao).existeSolapamiento(alumno, becaAlumno.getFechaDesde(), becaAlumno.getFechaHasta());
         if (solapamiento) {
             //Si existe una beca activa para el momento de inicio de la que se esta intentando cargar...
-            throw new RuntimeException("El Alumno solo puede tener una unica Beca activa en un mismo momento dado.");
+            throw new ReglaNegocioException("El Alumno solo puede tener una unica Beca activa en un mismo momento dado.");
         }
 
         becaAlumno.setAlumno(alumno);
@@ -79,7 +79,7 @@ public class BecaAlumnoController extends ControllerGenerico<BecaAlumno, DataBec
 
         Alumno alumnoExistente = alumnoDao.getById(a);
         if (alumnoExistente == null) {
-            throw new IllegalArgumentException("No existe un alumno registrado con el DNI " + a.getDni());
+            throw new RecursoNoEncontradoException("No existe un alumno registrado con el DNI " + a.getDni());
         }
 
         return ((DataBecaAlumno) dao).getByAlumno(alumnoExistente);
@@ -95,7 +95,7 @@ public class BecaAlumnoController extends ControllerGenerico<BecaAlumno, DataBec
 
         Alumno alumnoExistente = alumnoDao.getById(a);
         if (alumnoExistente == null) {
-            throw new IllegalArgumentException("No existe un alumno registrado con el DNI " + a.getDni());
+            throw new RecursoNoEncontradoException("No existe un alumno registrado con el DNI " + a.getDni());
         }
 
         return ((DataBecaAlumno) dao).getByAlumnoPaginado(alumnoExistente, paginacion);

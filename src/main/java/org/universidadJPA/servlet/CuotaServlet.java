@@ -9,9 +9,9 @@ import org.universidadJPA.dto.GenerarCuotasDTO;
 import org.universidadJPA.dto.PageRequest;
 import org.universidadJPA.dto.PaginaDTO;
 import org.universidadJPA.entities.*;
+import org.universidadJPA.util.HttpErrorUtil;
 
 import java.io.IOException;
-import java.util.ArrayList;
 import java.util.List;
 
 @WebServlet("/api/cuotas/*")
@@ -88,13 +88,8 @@ public class CuotaServlet extends ServletGenerico<Cuota, CuotaController> {
                     resp.getWriter().print(gson.toJson(toResponseList(cuotas)));
                 }
 
-            } catch (NumberFormatException e) {
-                resp.setStatus(HttpServletResponse.SC_BAD_REQUEST);
-                resp.getWriter().print("{\"error\": \"El parametro alumnoDni debe ser un numero entero valido.\"}");
             } catch (Exception e) {
-                resp.setStatus(HttpServletResponse.SC_BAD_REQUEST);
-                String mensaje = (e.getMessage() != null) ? e.getMessage().replace("\"", "'") : "Error en la solicitud";
-                resp.getWriter().print("{\"error\": \"" + mensaje + "\"}");
+                HttpErrorUtil.manejarExcepcion(req, resp, e);
             }
             return;
         }
@@ -131,9 +126,7 @@ public class CuotaServlet extends ServletGenerico<Cuota, CuotaController> {
                 resp.setStatus(HttpServletResponse.SC_CREATED);
                 resp.getWriter().print(gson.toJson(toResponseList(cuotasGeneradas)));
             } catch (Exception e) {
-                resp.setStatus(HttpServletResponse.SC_BAD_REQUEST);
-                String mensaje = (e.getMessage() != null) ? e.getMessage().replace("\"", "'") : "Error en la solicitud";
-                resp.getWriter().print("{\"error\": \"" + mensaje + "\"}");
+                HttpErrorUtil.manejarExcepcion(req, resp, e);
             }
             return;
         }

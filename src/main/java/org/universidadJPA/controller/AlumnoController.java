@@ -6,6 +6,8 @@ import org.universidadJPA.dto.PageRequest;
 import org.universidadJPA.dto.PaginaDTO;
 import org.universidadJPA.entities.Alumno;
 import org.universidadJPA.entities.Usuario;
+import org.universidadJPA.exceptions.RecursoNoEncontradoException;
+import org.universidadJPA.exceptions.ReglaNegocioException;
 
 import java.time.LocalDate;
 import java.util.List;
@@ -20,7 +22,7 @@ public final class AlumnoController extends ControllerGenerico<Alumno, DataAlumn
     }
 
     @Override
-    public Alumno add(Alumno a) throws Exception {
+    public Alumno add(Alumno a) {
         super.validarEntidad(a);
 
         if (a.getDni() == null || a.getDni() <= 0) {
@@ -38,14 +40,14 @@ public final class AlumnoController extends ControllerGenerico<Alumno, DataAlumn
 
         // Evita error tecnico crudo de clave primaria duplicada en Hibernate
         if (dao.getById(a) != null) {
-            throw new IllegalArgumentException("Ya existe un alumno registrado con el DNI " + a.getDni());
+            throw new ReglaNegocioException("Ya existe un alumno registrado con el DNI " + a.getDni());
         }
 
         return super.add(a);
     }
 
     @Override
-    public Alumno update(Alumno a) throws Exception {
+    public Alumno update(Alumno a) {
         super.validarEntidad(a);
 
         if (a.getDni() == null) {
@@ -54,7 +56,7 @@ public final class AlumnoController extends ControllerGenerico<Alumno, DataAlumn
 
         Alumno existente = dao.getById(a);
         if (existente == null) {
-            throw new IllegalArgumentException("No existe un alumno con el DNI " + a.getDni());
+            throw new RecursoNoEncontradoException("No existe un alumno con el DNI " + a.getDni());
         }
 
         // Copia solo campos editables y preserva inscripciones/becasAsignadas/usuario
@@ -68,14 +70,14 @@ public final class AlumnoController extends ControllerGenerico<Alumno, DataAlumn
         return super.update(existente);
     }
 
-    public Alumno asignarUsuario(Alumno alumnoFiltro, Usuario usuarioFiltro) throws Exception {
+    public Alumno asignarUsuario(Alumno alumnoFiltro, Usuario usuarioFiltro) {
         if (alumnoFiltro == null || alumnoFiltro.getDni() == null) {
             throw new IllegalArgumentException("Debe indicar el DNI del alumno.");
         }
 
         Alumno existente = dao.getById(alumnoFiltro);
         if (existente == null) {
-            throw new IllegalArgumentException("No existe un alumno con el DNI " + alumnoFiltro.getDni());
+            throw new RecursoNoEncontradoException("No existe un alumno con el DNI " + alumnoFiltro.getDni());
         }
 
         if (usuarioFiltro == null || usuarioFiltro.getId() == null) {
@@ -83,7 +85,7 @@ public final class AlumnoController extends ControllerGenerico<Alumno, DataAlumn
         } else {
             Usuario usuarioExistente = usuarioDao.getById(usuarioFiltro);
             if (usuarioExistente == null) {
-                throw new IllegalArgumentException("No existe un usuario con el ID " + usuarioFiltro.getId());
+                throw new RecursoNoEncontradoException("No existe un usuario con el ID " + usuarioFiltro.getId());
             }
             existente.setUsuario(usuarioExistente);
         }
@@ -102,7 +104,7 @@ public final class AlumnoController extends ControllerGenerico<Alumno, DataAlumn
         return ((DataAlumno) dao).perteneceAUsuario(alumno, usuario);
     }
 
-    public List<Alumno> getByApellido(Alumno a) throws Exception {
+    public List<Alumno> getByApellido(Alumno a) {
         return ((DataAlumno) dao).getByApellido(a);
     }
 

@@ -1,14 +1,13 @@
 package org.universidadJPA.data;
 
 import jakarta.persistence.EntityManager;
-import jakarta.persistence.PersistenceException;
 import jakarta.persistence.TypedQuery;
 import org.universidadJPA.dto.PageRequest;
 import org.universidadJPA.dto.PaginaDTO;
 import org.universidadJPA.entities.Alumno;
 import org.universidadJPA.entities.CicloLectivo;
-import org.universidadJPA.entities.Cuota;
 import org.universidadJPA.entities.Inscripcion;
+import org.universidadJPA.exceptions.ReglaNegocioException;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -25,20 +24,19 @@ public class DataInscripcion extends DataGenerico<Inscripcion> {
         return "e.fechaInscripcion DESC, e.id DESC";
     }
 
-    public List<Inscripcion> getByCicloLectivo (CicloLectivo cl) {
-        if(cl.getId()==null) {
-            throw new RuntimeException("El cicloLectivo debe tener ID");
+    public List<Inscripcion> getByCicloLectivo(CicloLectivo cl) {
+        if (cl == null || cl.getId() == null) {
+            throw new IllegalArgumentException("El ciclo lectivo debe tener un ID valido.");
         }
         EntityManager em = EntityManagerUtil.getEntityManager();
-
         try {
-            String jplq = "SELECT i FROM Inscripcion i WHERE i.cicloLectivo.id = :cicloId AND i.activo=TRUE ";
-            TypedQuery<Inscripcion> query =  em.createQuery(jplq, Inscripcion.class);
+            String jpql = "SELECT i FROM Inscripcion i WHERE i.cicloLectivo.id = :cicloId AND i.activo = TRUE";
+            TypedQuery<Inscripcion> query = em.createQuery(jpql, Inscripcion.class);
             query.setParameter("cicloId", cl.getId());
 
             return query.getResultList();
         } catch (Exception e) {
-            throw new RuntimeException("Error al buscar las inscripciones por ciclo lectivo:  " + e.getMessage());
+            throw traducirErrorPersistencia(e, "Error al buscar las inscripciones por ciclo lectivo");
         } finally {
             em.close();
         }
@@ -46,7 +44,7 @@ public class DataInscripcion extends DataGenerico<Inscripcion> {
 
     public PaginaDTO<Inscripcion> getByCicloLectivoPaginado(CicloLectivo cl, PageRequest paginacion) {
         if (cl == null || cl.getId() == null) {
-            throw new IllegalArgumentException("El cicloLectivo debe tener ID.");
+            throw new IllegalArgumentException("El ciclo lectivo debe tener un ID valido.");
         }
         return ejecutarPaginado(
                 "e.cicloLectivo.id = :cicloId AND e.activo = TRUE",
@@ -70,7 +68,7 @@ public class DataInscripcion extends DataGenerico<Inscripcion> {
                     .setParameter("dni", alumno.getDni())
                     .getResultList();
         } catch (Exception e) {
-            throw new RuntimeException("Error al buscar las inscripciones por alumno: " + e.getMessage());
+            throw traducirErrorPersistencia(e, "Error al buscar las inscripciones por alumno");
         } finally {
             if (em.isOpen()) {
                 em.close();
@@ -91,50 +89,49 @@ public class DataInscripcion extends DataGenerico<Inscripcion> {
     }
 
     /**
-     * Genera a partir de un listado de Inscripciones todas las que se incluyen en el listado. La Inscripcion debe estar
-     * construida.
-     * @param inscripcionesList - Listado de Inscripciones a guardar.
-     * @return List<Inscripcion> - Listado de Inscripciones guardadas.
+     * Genera a partir de un listado de Inscripciones todas las que se incluyen en el listado.
      */
     public List<Inscripcion> generarInscripcionesDesdeListado(List<Inscripcion> inscripcionesList) {
+        if (inscripcionesList == null || inscripcionesList.isEmpty()) {
+            throw new IllegalArgumentException("El listado de inscripciones no puede estar vacio.");
+        }
+
         EntityManager em = EntityManagerUtil.getEntityManager();
         int batchSize = 50;
         try {
-            if(inscripcionesList.isEmpty()) {
-                throw new RuntimeException("EL LISTADO DE INSCRIPCIONES NO PUEDE ESTAR VACIO");
-            }
             em.getTransaction().begin();
             for (int i = 0; i < inscripcionesList.size(); i++) {
                 Inscripcion insc = inscripcionesList.get(i);
-                if(insc==null || insc.getAlumno() == null || insc.getAlumno().getId() ==null) {
-                    throw new RuntimeException("La Inscripciones debe contener un Alumno con ID");
+                if (insc == null || insc.getAlumno() == null || insc.getAlumno().getId() == null) {
+                    throw new IllegalArgumentException("Cada inscripcion debe contener un alumno con DNI valido.");
                 }
-                //NO DEBERIA ENTRAR NUNCA ACA
-                if( insc.getCicloLectivo()==null || insc.getCicloLectivo().getId() == null) {
-                    throw  new RuntimeException("Las inscripciones deben contener ciclo lectivo con id");
+                if (insc.getCicloLectivo() == null || insc.getCicloLectivo().getId() == null) {
+                    throw new IllegalArgumentException("Cada inscripcion debe contener un ciclo lectivo con ID valido.");
                 }
 
                 em.persist(insc);
 
-                // Libera memoria del Persistence Context en lotes grandes
                 if (i > 0 && i % batchSize == 0) {
                     em.flush();
                     em.clear();
                 }
-
             }
 
             em.getTransaction().commit();
+            logger.info("TX COMMIT [GENERAR_INSCRIPCIONES] cantidad={}", inscripcionesList.size());
             return inscripcionesList;
 
         } catch (Exception e) {
             if (em.getTransaction().isActive()) {
                 em.getTransaction().rollback();
+                logger.warn("TX ROLLBACK [GENERAR_INSCRIPCIONES] cantidad={} motivo={}",
+                        inscripcionesList.size(), e.getMessage());
             }
-            if(e instanceof PersistenceException) {
-                throw new IllegalArgumentException("Ya existen Inscripciones generadas para los alumnos en ese ciclo lectivo");
+            if ("23505".equals(extraerSqlState(e))) {
+                throw new ReglaNegocioException(
+                        "Ya existen inscripciones generadas para alguno de los alumnos en ese ciclo lectivo.", e);
             }
-            throw new RuntimeException("Error al guardar el lote de inscripciones: " + e.getMessage());
+            throw traducirErrorPersistencia(e, "Error al guardar el lote de inscripciones");
         } finally {
             if (em.isOpen()) {
                 em.close();
@@ -143,103 +140,91 @@ public class DataInscripcion extends DataGenerico<Inscripcion> {
     }
 
     /**
-     * Recibe un array de Inscripciones populadas con IDs existentes -verifica el modelo- y modificaciones realizadas
-     * para actualizar. Por cuestiones de negocio el unico atributo a modificar es el activo.
-     * @param inscripcionesModificar - Lista de Inscripciones con atributos modificados.
-     * @return inscripcionesModificadas - Listado de inscripciones modificadas
+     * Recibe una lista de inscripciones con IDs existentes y aplica sus modificaciones en bloque.
      */
     public List<Inscripcion> updateFromList(List<Inscripcion> inscripcionesModificar) {
+        if (inscripcionesModificar == null || inscripcionesModificar.isEmpty()) {
+            throw new IllegalArgumentException("El listado de inscripciones a actualizar no puede estar vacio.");
+        }
+
         EntityManager em = EntityManagerUtil.getEntityManager();
         int batchSize = 50;
         try {
-
             List<Inscripcion> inscModificadas = new ArrayList<>();
-            if (inscripcionesModificar.isEmpty()) {
-                throw new RuntimeException("EL LISTADO DE INSCRIPCIONES NO PUEDE ESTAR VACIO");
-            }
             em.getTransaction().begin();
             for (int i = 0; i < inscripcionesModificar.size(); i++) {
                 Inscripcion insc = inscripcionesModificar.get(i);
                 if (insc == null || insc.getAlumno() == null || insc.getAlumno().getId() == null) {
-                    throw new RuntimeException("La Inscripciones debe contener un Alumno con ID");
+                    throw new IllegalArgumentException("Cada inscripcion debe contener un alumno con DNI valido.");
                 }
-                //NO DEBERIA ENTRAR NUNCA ACA
                 if (insc.getCicloLectivo() == null || insc.getCicloLectivo().getId() == null) {
-                    throw new RuntimeException("Las inscripciones deben contener ciclo lectivo con id");
+                    throw new IllegalArgumentException("Cada inscripcion debe contener un ciclo lectivo con ID valido.");
                 }
 
                 Inscripcion inscModificada = em.merge(insc);
                 inscModificadas.add(inscModificada);
 
-                // Libera memoria del Persistence Context en lotes grandes
                 if (i > 0 && i % batchSize == 0) {
                     em.flush();
                     em.clear();
                 }
-
             }
 
             em.getTransaction().commit();
-            return inscripcionesModificar;
+            logger.info("TX COMMIT [UPDATE_INSCRIPCIONES] cantidad={}", inscModificadas.size());
+            return inscModificadas;
         } catch (Exception e) {
-                if(em.getTransaction().isActive()) {
-                    em.getTransaction().rollback();
-                }
-                throw new RuntimeException("Error al actualizar inscripciones: " + e.getMessage());
+            if (em.getTransaction().isActive()) {
+                em.getTransaction().rollback();
+                logger.warn("TX ROLLBACK [UPDATE_INSCRIPCIONES] cantidad={} motivo={}",
+                        inscripcionesModificar.size(), e.getMessage());
+            }
+            throw traducirErrorPersistencia(e, "Error al actualizar el lote de inscripciones");
         } finally {
-                if (em.isOpen()) {
-                    em.close();
-                }
+            if (em.isOpen()) {
+                em.close();
+            }
         }
     }
 
     /**
-     * Recibe la lista de inscripciones a crear y la lista de inscripciones a definir activo=false. No se valida que los listados coincidan, corresponde al controlador
-     * hacerlo. Se supone que ambos tienen los mismos alumnos y mantienen la logica de negocio. Las inscripciones a BAJA deben tener modificado el atributo.
-     * @param inscripcionesAGenerar - Listado de inscripciones a crear.
-     * @param inscripcionesABaja - Listado de Inscripciones a dar de baja.
-     * @return inscripcionesGeneradas - Listado de Inscripciones Generadas
+     * Ejecuta en una unica transaccion las bajas del ciclo anterior y las altas en el ciclo nuevo.
      */
-    public List<Inscripcion> migrarInscripcionesTransaccional(List<Inscripcion> inscripcionesAGenerar, List<Inscripcion> inscripcionesABaja) {
-        if(inscripcionesAGenerar.isEmpty()) {
-            throw new RuntimeException("EL LISTADO DE INSCRIPCIONES NO PUEDE ESTAR VACIO");
+    public List<Inscripcion> migrarInscripcionesTransaccional(
+            List<Inscripcion> inscripcionesAGenerar,
+            List<Inscripcion> inscripcionesABaja
+    ) {
+        if (inscripcionesAGenerar == null || inscripcionesAGenerar.isEmpty()) {
+            throw new IllegalArgumentException("El listado de inscripciones a generar no puede estar vacio.");
         }
-        if(inscripcionesABaja.isEmpty()) {
-            throw new RuntimeException("EL LISTADO DE INSCRIPCIONES A DAR DE BAJA NO PUEDE ESTAR VACIO");
+        if (inscripcionesABaja == null || inscripcionesABaja.isEmpty()) {
+            throw new IllegalArgumentException("El listado de inscripciones a dar de baja no puede estar vacio.");
         }
-        if(! (inscripcionesABaja.size() == inscripcionesAGenerar.size()) ) {
-            throw  new RuntimeException("Ambos listados deben tener la misma longitud");
+        if (inscripcionesABaja.size() != inscripcionesAGenerar.size()) {
+            throw new IllegalArgumentException("Ambos listados de migracion deben tener la misma longitud.");
         }
 
         EntityManager em = EntityManagerUtil.getEntityManager();
         int batchSize = 50;
         try {
-
-
             em.getTransaction().begin();
 
-            //CREAR NUEVAS
             for (int i = 0; i < inscripcionesAGenerar.size(); i++) {
                 Inscripcion insc = inscripcionesAGenerar.get(i);
-                if(insc==null || insc.getAlumno() == null || insc.getAlumno().getId() ==null) {
-                    throw new RuntimeException("La Inscripciones debe contener un Alumno con ID");
+                if (insc == null || insc.getAlumno() == null || insc.getAlumno().getId() == null) {
+                    throw new IllegalArgumentException("Cada inscripcion debe contener un alumno con DNI valido.");
                 }
-                //NO DEBERIA ENTRAR NUNCA ACA
-                if( insc.getCicloLectivo()==null || insc.getCicloLectivo().getId() == null) {
-                    throw  new RuntimeException("Las inscripciones deben contener ciclo lectivo con id");
+                if (insc.getCicloLectivo() == null || insc.getCicloLectivo().getId() == null) {
+                    throw new IllegalArgumentException("Cada inscripcion debe contener un ciclo lectivo con ID valido.");
                 }
 
                 em.persist(insc);
 
-                // Libera memoria del Persistence Context en lotes grandes
                 if (i > 0 && i % batchSize == 0) {
                     em.flush();
                     em.clear();
                 }
-
             }
-
-            //ACTUALIZAR BAJAS
 
             List<Integer> idsBaja = inscripcionesABaja.stream()
                     .map(Inscripcion::getId)
@@ -249,44 +234,26 @@ public class DataInscripcion extends DataGenerico<Inscripcion> {
                     .setParameter("ids", idsBaja)
                     .executeUpdate();
 
-//            for (int i = 0; i < inscripcionesABaja.size(); i++) {
-//                Inscripcion insc = inscripcionesABaja.get(i);
-//                if (insc == null || insc.getId() == null) {
-//                    throw new IllegalArgumentException("La inscripción a dar de baja debe contener un ID.");
-//                }
-//                if (insc.getAlumno() == null || insc.getAlumno().getId() == null) {
-//                    throw new RuntimeException("La Inscripciones debe contener un Alumno con ID");
-//                }
-//                //NO DEBERIA ENTRAR NUNCA ACA
-//                if (insc.getCicloLectivo() == null || insc.getCicloLectivo().getId() == null) {
-//                    throw new RuntimeException("Las inscripciones deben contener ciclo lectivo con id");
-//                }
-//
-//                em.merge(insc);
-//                // Libera memoria del Persistence Context en lotes grandes
-//                if (i > 0 && i % batchSize == 0) {
-//                    em.flush();
-//                    em.clear();
-//                }
-//            }
-
             em.getTransaction().commit();
+            logger.info("TX COMMIT [MIGRACION_INSCRIPCIONES] altas={} bajas={}",
+                    inscripcionesAGenerar.size(), idsBaja.size());
 
             return inscripcionesAGenerar;
         } catch (Exception e) {
-            if(em.getTransaction().isActive()) {
+            if (em.getTransaction().isActive()) {
                 em.getTransaction().rollback();
+                logger.warn("TX ROLLBACK [MIGRACION_INSCRIPCIONES] altas={} bajas={} motivo={}",
+                        inscripcionesAGenerar.size(), inscripcionesABaja.size(), e.getMessage());
             }
-            if (e instanceof PersistenceException || e.getCause() instanceof PersistenceException) {
-                throw new IllegalArgumentException("Ya existen inscripciones generadas para alguno de los alumnos en el ciclo lectivo destino.");
+            if ("23505".equals(extraerSqlState(e))) {
+                throw new ReglaNegocioException(
+                        "Ya existen inscripciones generadas para alguno de los alumnos en el ciclo lectivo destino.", e);
             }
-            throw new RuntimeException("Error al actualizar inscripciones: " + e.getMessage());
+            throw traducirErrorPersistencia(e, "Error al migrar inscripciones");
         } finally {
             if (em.isOpen()) {
                 em.close();
             }
         }
     }
-
-
 }

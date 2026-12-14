@@ -1,17 +1,16 @@
 package org.universidadJPA.controller;
 
-import jakarta.persistence.EntityManager;
 import org.universidadJPA.data.*;
 import org.universidadJPA.dto.PageRequest;
 import org.universidadJPA.dto.PaginaDTO;
 import org.universidadJPA.entities.*;
+import org.universidadJPA.exceptions.RecursoNoEncontradoException;
+import org.universidadJPA.exceptions.ReglaNegocioException;
 
 import java.math.BigDecimal;
-import java.math.RoundingMode;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Set;
 
 public class CuotaController extends ControllerGenerico<Cuota, DataCuota>{
 
@@ -29,20 +28,15 @@ public class CuotaController extends ControllerGenerico<Cuota, DataCuota>{
 
 
     /**
-     *
      * Verifica que el ID Inscripción exista. Valida el mes enviado, el Importe Base, y la fecha de vencimiento
      * mayor a la actual. Por defecto se asigna el pagoCompleto como false. En caso de que el Alumno contenga
      * becas se la asigna a la cuota. Se calcula su importe final y se llama al metodo del Data.
      *
-     *
      * @param c Cuota
      * @return Cuota registrada con su ID.
-     * @throws Exception
-     *
-
      */
     @Override
-    public Cuota add(Cuota c) throws Exception {
+    public Cuota add(Cuota c) {
          //DEBO HIDRATAR EL MODELO
 
         super.validarEntidad(c);
@@ -51,10 +45,14 @@ public class CuotaController extends ControllerGenerico<Cuota, DataCuota>{
         c.setPorcentajeDescuento(new BigDecimal(0));
         c.setImporteBase(c.getImporteBase() != null ? c.getImporteBase() : new BigDecimal(0) );
 
+        if (c.getInscripcion() == null) {
+            throw new IllegalArgumentException("Debe indicar una inscripcion valida.");
+        }
+
         //Verifico la existencia de la Inscripción
         Inscripcion inscripcion = inscripcionDao.getById(c.getInscripcion());
         if(inscripcion==null) {
-            throw new IllegalArgumentException("La inscripción no existe");
+            throw new RecursoNoEncontradoException("La inscripción no existe");
         }
 
         c.setInscripcion(inscripcion); //completa todos los atirbutos.
@@ -90,7 +88,7 @@ public class CuotaController extends ControllerGenerico<Cuota, DataCuota>{
 
         Alumno alumnoExistente = alumnoDao.getById(a);
         if (alumnoExistente == null) {
-            throw new IllegalArgumentException("No existe un alumno registrado con el DNI " + a.getDni());
+            throw new RecursoNoEncontradoException("No existe un alumno registrado con el DNI " + a.getDni());
         }
 
         return ((DataCuota) dao).getByAlumno(alumnoExistente);
@@ -106,7 +104,7 @@ public class CuotaController extends ControllerGenerico<Cuota, DataCuota>{
 
         Alumno alumnoExistente = alumnoDao.getById(a);
         if (alumnoExistente == null) {
-            throw new IllegalArgumentException("No existe un alumno registrado con el DNI " + a.getDni());
+            throw new RecursoNoEncontradoException("No existe un alumno registrado con el DNI " + a.getDni());
         }
 
         return ((DataCuota) dao).getByAlumnoPaginado(alumnoExistente, paginacion);
@@ -135,7 +133,7 @@ public class CuotaController extends ControllerGenerico<Cuota, DataCuota>{
         CicloLectivo cicloLectivo = cicloDao.getById(cl);
 
         if(cicloLectivo == null) {
-            throw new IllegalArgumentException("El ciclo lectivo es inexistente");
+            throw new RecursoNoEncontradoException("El ciclo lectivo es inexistente");
         }
 
 
@@ -144,7 +142,7 @@ public class CuotaController extends ControllerGenerico<Cuota, DataCuota>{
         List<Inscripcion> inscripciones = inscripcionDao.getByCicloLectivo(cicloLectivo);
 
         if(inscripciones.isEmpty()) {
-            throw new IllegalArgumentException("El ciclo lectivo no tiene inscripciones registradas");
+            throw new ReglaNegocioException("El ciclo lectivo no tiene inscripciones registradas");
         }
 
         for (int i=0; i<inscripciones.size(); i++) {

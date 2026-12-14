@@ -2,12 +2,30 @@
 @dniAlumno = 40984765
 
 ### ==========================================
+### 0. AUTENTICACION (Obtiene JWT de DIRECTOR)
+### ==========================================
+POST {{baseUrl}}/auth/login
+Content-Type: application/json
+
+{
+  "email": "director@universidad.edu",
+  "password": "admin123"
+}
+
+> {%
+    if (response.status === 200 && response.body.token) {
+        client.global.set("director_token", response.body.token);
+    }
+%}
+
+### ==========================================
 ### ALUMNOS API
 ### ==========================================
 
 ### 1. Crear un alumno
 # Esperado: 201 Created
 POST {{baseUrl}}/alumnos
+Authorization: Bearer {{director_token}}
 Content-Type: application/json
 
 {
@@ -22,26 +40,32 @@ Content-Type: application/json
 
 ### 2. Obtener todos los alumnos (clásico)
 GET {{baseUrl}}/alumnos
+Authorization: Bearer {{director_token}}
 Accept: application/json
 
 ### 3. Obtener todos los alumnos (paginado)
 GET {{baseUrl}}/alumnos?page=1&size=10
+Authorization: Bearer {{director_token}}
 Accept: application/json
 
 ### 4. Obtener alumno por ID (DNI)
 GET {{baseUrl}}/alumnos/{{dniAlumno}}
+Authorization: Bearer {{director_token}}
 Accept: application/json
 
 ### 5. Filtrar alumnos por apellido (clásico)
 GET {{baseUrl}}/alumnos?apellido=Messi
+Authorization: Bearer {{director_token}}
 Accept: application/json
 
 ### 6. Filtrar alumnos por apellido (paginado, case-insensitive)
 GET {{baseUrl}}/alumnos?apellido=messi&page=1&size=10
+Authorization: Bearer {{director_token}}
 Accept: application/json
 
 ### 7. Actualizar un alumno existente (por DNI)
 PUT {{baseUrl}}/alumnos
+Authorization: Bearer {{director_token}}
 Content-Type: application/json
 
 {
@@ -56,6 +80,7 @@ Content-Type: application/json
 
 ### 8. Vincular alumno con una cuenta de usuario (ajustar usuarioId)
 PUT {{baseUrl}}/alumnos/{{dniAlumno}}/usuario
+Authorization: Bearer {{director_token}}
 Content-Type: application/json
 
 {
@@ -64,6 +89,7 @@ Content-Type: application/json
 
 ### 9. Desvincular alumno de cuenta de usuario
 PUT {{baseUrl}}/alumnos/{{dniAlumno}}/usuario
+Authorization: Bearer {{director_token}}
 Content-Type: application/json
 
 {
@@ -72,6 +98,7 @@ Content-Type: application/json
 
 ### 10. Eliminar un alumno (el DNI va en el body)
 DELETE {{baseUrl}}/alumnos
+Authorization: Bearer {{director_token}}
 Content-Type: application/json
 
 {

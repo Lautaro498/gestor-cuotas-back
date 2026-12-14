@@ -11,10 +11,27 @@ Este documento describe el contrato completo de la API backend (**UniversidadJPA
 * **Formato de fechas (`LocalDate`):** Usar siempre strings ISO **`"YYYY-MM-DD"`** (ejemplo: `"2026-11-25"`). El backend siempre responde en este formato.
 * **Omisión de campos `null` en respuestas:** Gson omite del JSON cualquier atributo cuyo valor sea `null` (por ejemplo `fechaHasta` en una beca sin vencimiento, `becaAlumnoId` en una cuota sin beca, `pagos` en una cuota sin pagos realizados o `cantidadAlumnos` inmediatamente tras un `POST`). Por eso en TypeScript esos campos se tipan como opcionales (`?`).
 * **Autenticación JWT (obligatoria en `/api/*`):** Todos los endpoints bajo `/api/*` (salvo `POST /api/auth/login` y las peticiones `OPTIONS` de CORS) exigen el encabezado `Authorization: Bearer <token>` validado por `AuthFilter`. Ver detalle completo, interceptor Angular y matriz de permisos en la **Sección 4**.
-* **Formato de errores:** Ante errores de validación (`400`), falta de autenticación o token inválido/expirado (`401`), falta de permisos o bloqueo Anti-IDOR (`403`), recurso no encontrado (`404`) o error interno (`500`), el backend responde:
+* **Formato de errores y códigos HTTP estrictos:** El backend traduce todas las excepciones de negocio, validación, seguridad y base de datos de forma centralizada (`HttpErrorUtil`) sin exponer detalles técnicos crudos en el mensaje principal:
+  * **`400 Bad Request`:** Validaciones de entrada, JSON mal formado, fechas inválidas o parámetros numéricos incorrectos.
+  * **`401 Unauthorized`:** Token JWT ausente/inválido/expirado o credenciales incorrectas en login.
+  * **`403 Forbidden`:** Rol insuficiente (RBAC) o intento de acceso a datos de un alumno no vinculado (Anti-IDOR).
+  * **`404 Not Found`:** Recurso o entidad referenciada inexistente (ej. alumno, usuario, cuota o ciclo lectivo inexistente).
+  * **`409 Conflict`:** Violación de regla de negocio o conflicto de estado (ej. DNI/email duplicado, solapamiento de becas, cuota ya saldada, inmutabilidad de pagos, ciclo vigente en migración o FK en uso al eliminar).
+  * **`500 Internal Server Error`:** Fallo técnico de infraestructura/BD o error inesperado; se registra el stack trace completo en los logs del servidor (`universidad-app.log`) asociado a un código de referencia (`codigoError`).
+
+  Ejemplo de respuesta `4xx`:
   ```json
-  { "error": "Mensaje descriptivo del error" }
+  { "error": "La cuota ya se encuentra completamente pagada." }
   ```
+  Ejemplo de respuesta `500`:
+  ```json
+  {
+    "error": "Ocurrio un error interno al procesar la solicitud. Por favor, contacte a soporte indicando el codigo de referencia.",
+    "codigoError": "ERR-A7F3C912",
+    "detalleTecnico": "..."
+  }
+  ```
+  *(Nota: `detalleTecnico` es opcional y solo está presente durante desarrollo/cursado; en producción se desactiva comentando una línea en `HttpErrorUtil`.)*
 * **Operaciones `DELETE` (¡MUY IMPORTANTE!):** El backend **no** recibe el ID por URL en los `DELETE`, sino en el **body JSON**. En Angular se debe usar `{ body: ... }`:
   ```typescript
   // Para la mayoría de las entidades
@@ -52,6 +69,8 @@ export interface AlumnoRef {
 
 export interface ErrorResponse {
   error: string;
+  codigoError?: string;    // Presente en errores 500 para correlacionar con el log (ej. "ERR-A7F3C912")
+  detalleTecnico?: string; // Opcional (solo entorno desarrollo/académico en errores 500)
 }
 
 export interface MensajeResponse {

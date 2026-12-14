@@ -2,25 +2,46 @@
 @cicloId = 1
 
 ### ==========================================
+### 0. AUTENTICACION (Obtiene JWT de DIRECTOR)
+### ==========================================
+POST {{baseUrl}}/auth/login
+Content-Type: application/json
+
+{
+  "email": "director@universidad.edu",
+  "password": "admin123"
+}
+
+> {%
+    if (response.status === 200 && response.body.token) {
+        client.global.set("director_token", response.body.token);
+    }
+%}
+
+### ==========================================
 ### CICLOS LECTIVOS API
 ### ==========================================
 
 ### 1. Obtener todos los ciclos lectivos (clásico)
 GET {{baseUrl}}/ciclos
+Authorization: Bearer {{director_token}}
 Accept: application/json
 
 ### 2. Obtener todos los ciclos lectivos (paginado)
 GET {{baseUrl}}/ciclos?page=1&size=10
+Authorization: Bearer {{director_token}}
 Accept: application/json
 
 ### 3. Obtener un ciclo lectivo específico
 GET {{baseUrl}}/ciclos/{{cicloId}}
+Authorization: Bearer {{director_token}}
 Accept: application/json
 
 ### 4. Crear un nuevo ciclo lectivo
 # IMPORTANTE: "anioLectivo" y "curso" deben referenciar IDs existentes.
 # Nota: cantidadAlumnos es de solo lectura (@Formula en BD), no se envia en POST/PUT.
 POST {{baseUrl}}/ciclos
+Authorization: Bearer {{director_token}}
 Content-Type: application/json
 
 {
@@ -38,6 +59,7 @@ Content-Type: application/json
 
 ### 5. Modificar un ciclo lectivo existente
 PUT {{baseUrl}}/ciclos
+Authorization: Bearer {{director_token}}
 Content-Type: application/json
 
 {
@@ -50,6 +72,7 @@ Content-Type: application/json
 
 ### 6. Eliminar un ciclo lectivo (el ID va en el body)
 DELETE {{baseUrl}}/ciclos
+Authorization: Bearer {{director_token}}
 Content-Type: application/json
 
 {
