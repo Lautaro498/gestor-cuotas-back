@@ -5,11 +5,17 @@ info:
   description: >
     Documentacion REST de la API del sistema de gestion academica y arancelaria (Jakarta Servlets + JPA/Hibernate + Gson).
     Todos los endpoints reciben y devuelven JSON serializado exclusivamente sobre los atributos anotados con @Expose.
+    Seguridad (Fases 5 y 6): Todos los endpoints bajo /api/* requieren header Authorization: Bearer <JWT> validado por AuthFilter, con la unica excepcion publica de POST /api/auth/login (y preflights OPTIONS).
+    Se aplica control de acceso por roles (RBAC) con DIRECTOR (acceso total a todos los recursos), SECRETARIO (gestion operativa de alumnos/inscripciones/becas-alumno/cuotas/pagos y gestion de cuentas unicamente de rol ALUMNO_PADRE) y ALUMNO_PADRE (lectura de catalogos y acceso restringido por Anti-IDOR exclusivamente a los datos de sus alumnos vinculados).
+    Errores de seguridad: 401 Unauthorized (token ausente, expirado o invalido) y 403 Forbidden (rol insuficiente o intento de acceso a datos de un alumno no vinculado).
     Nota sobre DELETE: Dado que ServletGenerico deserializa el cuerpo de la peticion para obtener el ID, las operaciones DELETE requieren enviar el objeto identificador en el body (por ejemplo, {"id": 1} o {"dni": 42150321}).
     Nota sobre paginacion (retrocompatible): Los endpoints GET de coleccion (incluidos los filtros ?apellido, ?cicloId y ?alumnoDni) aceptan los query params opcionales page (>= 1, default 1) y size (1..100, default 20). Si se omiten ambos, devuelven el arreglo/objeto clasico; si se envia al menos uno, devuelven PaginaDTO (o InscripcionesPorCicloPaginadoDTO en ?cicloId).
 servers:
   - url: http://localhost:8080/universidad
     description: Servidor local Tomcat (Contexto /universidad)
+
+security:
+  - bearerAuth: []
 
 tags:
   - name: Alumnos
@@ -1261,7 +1267,7 @@ paths:
     put:
       tags:
         - Alumnos
-      summary: Vincula o desvincula una cuenta de usuario a un alumno
+      summary: Vincula o desvincula una cuenta de usuario a un alumno (DIRECTOR o SECRETARIO)
       parameters:
         - name: dni
           in: path
@@ -1288,12 +1294,17 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
+        '401':
+          $ref: '#/components/responses/UnauthorizedError'
+        '403':
+          $ref: '#/components/responses/ForbiddenError'
 
   /api/auth/login:
     post:
       tags:
         - Auth
-      summary: Autentica un usuario y devuelve un token JWT
+      summary: Autentica un usuario y devuelve un token JWT (endpoint publico)
+      security: []
       requestBody:
         required: true
         content:
@@ -1324,7 +1335,7 @@ paths:
     get:
       tags:
         - Usuarios
-      summary: Lista todos los usuarios (con paginacion opcional)
+      summary: Lista todos los usuarios (DIRECTOR o SECRETARIO; con paginacion opcional)
       parameters:
         - $ref: '#/components/parameters/PageParam'
         - $ref: '#/components/parameters/SizeParam'
@@ -1345,10 +1356,14 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
+        '401':
+          $ref: '#/components/responses/UnauthorizedError'
+        '403':
+          $ref: '#/components/responses/ForbiddenError'
     post:
       tags:
         - Usuarios
-      summary: Crea una nueva cuenta de usuario (hashea la contrasena con BCrypt)
+      summary: Crea una nueva cuenta de usuario (DIRECTOR puede crear cualquier rol; SECRETARIO solo ALUMNO_PADRE)
       requestBody:
         required: true
         content:
@@ -1368,10 +1383,14 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
+        '401':
+          $ref: '#/components/responses/UnauthorizedError'
+        '403':
+          $ref: '#/components/responses/ForbiddenError'
     put:
       tags:
         - Usuarios
-      summary: Actualiza email, rol y estado activo de un usuario (preserva passwordHash)
+      summary: Actualiza email, rol y estado activo de un usuario (DIRECTOR cualquier cuenta; SECRETARIO solo cuentas ALUMNO_PADRE sin escalar rol)
       requestBody:
         required: true
         content:
@@ -1391,10 +1410,14 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
+        '401':
+          $ref: '#/components/responses/UnauthorizedError'
+        '403':
+          $ref: '#/components/responses/ForbiddenError'
     delete:
       tags:
         - Usuarios
-      summary: Elimina un usuario por ID (enviado en el body)
+      summary: Elimina un usuario por ID en el body (DIRECTOR cualquier cuenta; SECRETARIO solo ALUMNO_PADRE)
       requestBody:
         required: true
         content:
@@ -1414,12 +1437,16 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
+        '401':
+          $ref: '#/components/responses/UnauthorizedError'
+        '403':
+          $ref: '#/components/responses/ForbiddenError'
 
   /api/usuarios/{id}:
     get:
       tags:
         - Usuarios
-      summary: Obtiene un usuario por ID
+      summary: Obtiene un usuario por ID (DIRECTOR o SECRETARIO)
       parameters:
         - name: id
           in: path
@@ -1434,6 +1461,10 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Usuario'
+        '401':
+          $ref: '#/components/responses/UnauthorizedError'
+        '403':
+          $ref: '#/components/responses/ForbiddenError'
         '404':
           description: Registro no encontrado
           content:
@@ -1442,6 +1473,25 @@ paths:
                 $ref: '#/components/schemas/ErrorResponse'
 
 components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: Token JWT emitido por POST /api/auth/login. Enviar en el header Authorization como "Bearer <token>".
+  responses:
+    UnauthorizedError:
+      description: Token JWT ausente, mal formado, expirado o con firma invalida
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+    ForbiddenError:
+      description: Acceso denegado por rol insuficiente (RBAC) o intento de acceso a datos de un alumno no vinculado (Anti-IDOR)
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
   parameters:
     PageParam:
       name: page

@@ -1,0 +1,85 @@
+package org.universidadJPA.filter;
+
+import com.auth0.jwt.exceptions.JWTVerificationException;
+import com.auth0.jwt.interfaces.DecodedJWT;
+import jakarta.servlet.*;
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
+import org.universidadJPA.entities.Rol;
+import org.universidadJPA.util.JwtUtil;
+
+import java.io.IOException;
+
+/**
+ * Filtro de autenticacion JWT para todas las rutas /api/*.
+ * Registrado en WEB-INF/web.xml DESPUES de CorsFilter para garantizar
+ * que las respuestas 401 incluyan cabeceras CORS validas para Angular.
+ */
+public class AuthFilter implements Filter {
+
+    @Override
+    public void doFilter(ServletRequest request, ServletResponse response, FilterChain chain)
+            throws IOException, ServletException {
+
+        HttpServletRequest req = (HttpServletRequest) request;
+        HttpServletResponse resp = (HttpServletResponse) response;
+
+        // Paso 1: Excepciones publicas (preflight CORS y endpoint de login)
+        if ("OPTIONS".equalsIgnoreCase(req.getMethod())) {
+            chain.doFilter(request, response);
+            return;
+        }
+
+        String contextPath = req.getContextPath();
+        String requestUri = req.getRequestURI();
+        String path = requestUri.substring(contextPath.length());
+
+        if ("/api/auth/login".equals(path) || "/api/auth/login/".equals(path)) {
+            chain.doFilter(request, response);
+            return;
+        }
+
+        // Paso 2: Extraccion del token Bearer
+        String authHeader = req.getHeader("Authorization");
+        if (authHeader == null || !authHeader.startsWith("Bearer ")) {
+            escribirUnauthorized(resp, "Token requerido");
+            return;
+        }
+
+        String token = authHeader.substring("Bearer ".length()).trim();
+        if (token.isEmpty()) {
+            escribirUnauthorized(resp, "Token requerido");
+            return;
+        }
+
+        // Paso 3: Validacion de firma, emisor, expiracion y claims
+        try {
+            DecodedJWT jwt = JwtUtil.validarToken(token);
+            Integer usuarioId = JwtUtil.extraerUsuarioId(jwt);
+            String rolStr = JwtUtil.extraerRol(jwt);
+
+            if (usuarioId == null || rolStr == null || rolStr.isBlank()) {
+                escribirUnauthorized(resp, "Token invalido o incompleto");
+                return;
+            }
+
+            Rol rol = Rol.valueOf(rolStr);
+
+            // Paso 4: Propagacion de identidad verificada hacia los Servlets
+            req.setAttribute("usuarioId", usuarioId);
+            req.setAttribute("rol", rol);
+
+            chain.doFilter(request, response);
+
+        } catch (JWTVerificationException | IllegalArgumentException e) {
+            escribirUnauthorized(resp, "Token invalido o expirado");
+        }
+    }
+
+    private void escribirUnauthorized(HttpServletResponse resp, String mensaje) throws IOException {
+        resp.setStatus(HttpServletResponse.SC_UNAUTHORIZED);
+        resp.setContentType("application/json");
+        resp.setCharacterEncoding("UTF-8");
+        resp.getWriter().print("{\"error\": \"" + mensaje + "\"}");
+    }
+}

@@ -167,11 +167,14 @@ public class DataGenerico<T extends EntityInterface> {
             String order = (orderByJpql != null && !orderByJpql.isBlank()) ? orderByJpql : getDefaultOrderBy();
 
             // 1. COUNT con los mismos filtros
+            // Nota: el warning del IDE ("Cannot resolve symbol 'e'") se debe a que el nombre de la entidad se concatena dinamicamente en JPQL generico; en ejecucion es valido (la alternativa sin concatenacion seria CriteriaBuilder).
+            //noinspection JpaQlInspection
             TypedQuery<Long> countQuery = em.createQuery(
                     "SELECT COUNT(e) FROM " + entidad + " e" + where,
                     Long.class
             );
             // 2. SELECT con filtros y orden
+            //noinspection JpaQlInspection
             TypedQuery<T> dataQuery = em.createQuery(
                     "SELECT e FROM " + entidad + " e" + where + " ORDER BY " + order,
                     claseEntidad

@@ -6,10 +6,13 @@ import jakarta.servlet.http.HttpServlet;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import org.universidadJPA.controller.ControllerGenerico;
+import org.universidadJPA.data.DataAlumno;
 import org.universidadJPA.dto.PageRequest;
 import org.universidadJPA.dto.PaginaDTO;
+import org.universidadJPA.entities.Alumno;
 import org.universidadJPA.entities.EntityInterface;
-import org.universidadJPA.servlet.LocalDateAdapterUtil;
+import org.universidadJPA.entities.Rol;
+import org.universidadJPA.entities.Usuario;
 
 import java.io.IOException;
 import java.time.LocalDate;
@@ -19,6 +22,7 @@ import java.util.List;
 // T = Entidad (Ej. Alumno) | C = Controller Específico
 public abstract class ServletGenerico<T extends EntityInterface, C extends ControllerGenerico<T, ?>> extends HttpServlet {
 
+    private static final DataAlumno alumnoDao = new DataAlumno();
 
     protected C controller;
     protected Gson gson;
@@ -31,7 +35,103 @@ public abstract class ServletGenerico<T extends EntityInterface, C extends Contr
         this.gson = new GsonBuilder()
                 .excludeFieldsWithoutExposeAnnotation()
                 .registerTypeAdapter(LocalDate.class, new LocalDateAdapterUtil())
-                .create(); // Puedes configurar el parser de fechas de Gson aquí si usas LocalDate
+                .create();
+    }
+
+    // ==========================================
+    // SEGURIDAD: HELPERS DE ROLES (RBAC) Y ANTI-IDOR
+    // ==========================================
+    protected Integer getUsuarioId(HttpServletRequest req) {
+        return (Integer) req.getAttribute("usuarioId");
+    }
+
+    protected Rol getRol(HttpServletRequest req) {
+        return (Rol) req.getAttribute("rol");
+    }
+
+    protected void escribirForbidden(HttpServletResponse resp, String mensaje) throws IOException {
+        resp.setStatus(HttpServletResponse.SC_FORBIDDEN);
+        resp.setContentType("application/json");
+        resp.setCharacterEncoding("UTF-8");
+        String limpio = (mensaje != null) ? mensaje.replace("\"", "'") : "Acceso denegado";
+        resp.getWriter().print("{\"error\": \"" + limpio + "\"}");
+    }
+
+    //TODO: Esta practico que se implemente asi, pero no representa como yo lo haría. Por costumbre hubiese definido un arreglo de roles.
+    // ¿TODO: Las llamadas al metodo están siempre invertidas?
+
+    /**
+     * Verifica el rol de la request ya autenticado. Si el rol esta entre los permitidos devuelve true, sino false.
+     * @param req - Request con rol autenticado
+     * @param resp - Response para escribir en caso de error al autorizar
+     * @param permitidos - Listado separado por comas de roles permitidos
+     * @return boolean - True si esta autorizado, false caso contrario.
+     * @throws IOException si falla la escritura de la respuesta 403
+     */
+    protected boolean requerirRoles(HttpServletRequest req, HttpServletResponse resp, Rol... permitidos) throws IOException {
+        Rol rolActual = getRol(req);
+        if (rolActual != null && permitidos != null) {
+            for (Rol permitido : permitidos) {
+                if (rolActual == permitido) {
+                    return true;
+                }
+            }
+        }
+        escribirForbidden(resp, "No tiene permisos para realizar esta accion");
+        return false;
+    }
+
+    /**
+     * Devuelve true si el ROL es Director o Secretario. Si el rol es AlumnoPadre, verifica que el usuario este relacionado con el alumno con DNI
+     * pasado por parametros. Si no lo cumple devuelve false.
+     * @param req - Request con credenciales y rol verificados
+     * @param resp - Para la salida en caso de acceso denegado
+     * @param dni - DNI de la Request.
+     * @return boolean
+     * @throws IOException si falla la escritura de la respuesta 403
+     */
+    protected boolean verificarAccesoAAlumno(HttpServletRequest req, HttpServletResponse resp, Integer dni) throws IOException {
+        Rol rolActual = getRol(req);
+        if (rolActual == Rol.DIRECTOR || rolActual == Rol.SECRETARIO) {
+            return true;
+        }
+        if (rolActual == Rol.ALUMNO_PADRE) {
+            Integer usuarioId = getUsuarioId(req);
+            if (usuarioId != null && dni != null) {
+                Alumno alumnoFiltro = new Alumno();
+                alumnoFiltro.setDni(dni);
+                Usuario usuarioFiltro = new Usuario();
+                usuarioFiltro.setId(usuarioId);
+                if (alumnoDao.perteneceAUsuario(alumnoFiltro, usuarioFiltro)) {
+                    return true;
+                }
+            }
+        }
+        escribirForbidden(resp, "No tiene permisos para acceder a la informacion de este alumno");
+        return false;
+    }
+
+    // ==========================================
+    // HOOKS DE AUTORIZACION (Sobrescribibles por cada Servlet)
+    // ==========================================
+    /** Roles permitidos para GET global (/api/recurso). Null = cualquier usuario autenticado. */
+    protected Rol[] getRolesLecturaGlobal() {
+        return null;
+    }
+
+    /** Roles permitidos para GET individual (/api/recurso/{id}). Null = cualquier usuario autenticado. */
+    protected Rol[] getRolesLecturaIndividual() {
+        return null;
+    }
+
+    /** Roles permitidos para POST/PUT/DELETE genericos. Por defecto solo DIRECTOR. */
+    protected Rol[] getRolesEscritura() {
+        return new Rol[]{ Rol.DIRECTOR };
+    }
+
+    /** Si el recurso pertenece a un alumno, devuelve su DNI para aplicar Anti-IDOR en GET /{id}. */
+    protected Integer extraerDniPropietario(T entidad) {
+        return null;
     }
 
     // ==========================================
@@ -90,6 +190,11 @@ public abstract class ServletGenerico<T extends EntityInterface, C extends Contr
         try {
             if (pathInfo == null || pathInfo.equals("/")) {
                 // ESCENARIO 1: GET ALL (/api/alumnos)
+                Rol[] rolesGlobales = getRolesLecturaGlobal();
+                if (rolesGlobales != null && !requerirRoles(req, resp, rolesGlobales)) {
+                    return;
+                }
+
                 if (tienePaginacion(req)) {
                     int page = parseParamInt(req, "page", PageRequest.DEFAULT_PAGE);
                     int size = parseParamInt(req, "size", PageRequest.DEFAULT_SIZE);
@@ -100,19 +205,27 @@ public abstract class ServletGenerico<T extends EntityInterface, C extends Contr
                 }
             } else {
                 // ESCENARIO 2: GET ONE (/api/alumnos/123)
+                Rol[] rolesIndividuales = getRolesLecturaIndividual();
+                if (rolesIndividuales != null && !requerirRoles(req, resp, rolesIndividuales)) {
+                    return;
+                }
+
                 // pathInfo trae "/123", el substring(1) quita la barra para que quede "123"
                 String idString = pathInfo.substring(1);
 
                 // 1. Instanciamos un objeto vacío de la Entidad (Equivale a hacer "new Alumno()")
-                // Usamos el constructor vacío que JPA exige obligatoriamente en todas las entidades
                 T entidadFiltro = claseEntidad.getDeclaredConstructor().newInstance();
 
-                //2. Usamos el poder de tu Interfaz para setearle el ID sin saber qué tabla es
+                // 2. Usamos el poder de tu Interfaz para setearle el ID sin saber qué tabla es
                 entidadFiltro.setId(Integer.parseInt(idString));
 
                 T encontrado = controller.findOne(entidadFiltro);
 
                 if (encontrado != null) {
+                    Integer dniPropietario = extraerDniPropietario(encontrado);
+                    if (dniPropietario != null && !verificarAccesoAAlumno(req, resp, dniPropietario)) {
+                        return;
+                    }
                     resp.getWriter().print(gson.toJson(toResponse(encontrado)));
                 } else {
                     resp.setStatus(HttpServletResponse.SC_NOT_FOUND); // 404
@@ -138,6 +251,11 @@ public abstract class ServletGenerico<T extends EntityInterface, C extends Contr
         resp.setContentType("application/json");
         resp.setCharacterEncoding("UTF-8");
 
+        Rol[] rolesEscritura = getRolesEscritura();
+        if (rolesEscritura != null && !requerirRoles(req, resp, rolesEscritura)) {
+            return;
+        }
+
         try {
             // 1. Gson lee el JSON y fabrica el objeto del tipo T (Ej. Alumno)
             T nuevo = gson.fromJson(req.getReader(), claseEntidad);
@@ -149,7 +267,8 @@ public abstract class ServletGenerico<T extends EntityInterface, C extends Contr
             resp.getWriter().print(gson.toJson(toResponse(guardado)));
         } catch (Exception e) {
             resp.setStatus(HttpServletResponse.SC_BAD_REQUEST); // 400 Bad Request
-            resp.getWriter().print("{\"error\": \"" + e.getMessage() + "\"}");
+            String mensaje = (e.getMessage() != null) ? e.getMessage().replace("\"", "'") : "Error en la solicitud";
+            resp.getWriter().print("{\"error\": \"" + mensaje + "\"}");
         }
     }
 
@@ -160,6 +279,11 @@ public abstract class ServletGenerico<T extends EntityInterface, C extends Contr
     protected void doPut(HttpServletRequest req, HttpServletResponse resp) throws IOException {
         resp.setContentType("application/json");
         resp.setCharacterEncoding("UTF-8");
+
+        Rol[] rolesEscritura = getRolesEscritura();
+        if (rolesEscritura != null && !requerirRoles(req, resp, rolesEscritura)) {
+            return;
+        }
 
         try {
             // Leemos el JSON entrante con los datos modificados
@@ -172,7 +296,8 @@ public abstract class ServletGenerico<T extends EntityInterface, C extends Contr
             resp.getWriter().print(gson.toJson(toResponse(actualizado)));
         } catch (Exception e) {
             resp.setStatus(HttpServletResponse.SC_BAD_REQUEST);
-            resp.getWriter().print("{\"error\": \"" + e.getMessage() + "\"}");
+            String mensaje = (e.getMessage() != null) ? e.getMessage().replace("\"", "'") : "Error en la solicitud";
+            resp.getWriter().print("{\"error\": \"" + mensaje + "\"}");
         }
     }
 
@@ -185,6 +310,11 @@ public abstract class ServletGenerico<T extends EntityInterface, C extends Contr
         resp.setContentType("application/json");
         resp.setCharacterEncoding("UTF-8");
 
+        Rol[] rolesEscritura = getRolesEscritura();
+        if (rolesEscritura != null && !requerirRoles(req, resp, rolesEscritura)) {
+            return;
+        }
+
         try {
             // Como tu delete(T entidad) espera un objeto, el cliente web debe enviar un JSON
             // en el body con al menos el ID, ej: {"dni": 123}
@@ -196,10 +326,8 @@ public abstract class ServletGenerico<T extends EntityInterface, C extends Contr
             resp.getWriter().print("{\"mensaje\": \"Registro eliminado exitosamente\"}");
         } catch (Exception e) {
             resp.setStatus(HttpServletResponse.SC_BAD_REQUEST);
-            resp.getWriter().print("{\"error\": \"" + e.getMessage() + "\"}");
+            String mensaje = (e.getMessage() != null) ? e.getMessage().replace("\"", "'") : "Error en la solicitud";
+            resp.getWriter().print("{\"error\": \"" + mensaje + "\"}");
         }
     }
-
-
-
 }

@@ -9,6 +9,7 @@ import org.universidadJPA.dto.PageRequest;
 import org.universidadJPA.dto.PaginaDTO;
 import org.universidadJPA.entities.Alumno;
 import org.universidadJPA.entities.BecaAlumno;
+import org.universidadJPA.entities.Rol;
 
 import java.io.IOException;
 import java.util.List;
@@ -21,6 +22,21 @@ public class BecaAlumnoServlet extends ServletGenerico<BecaAlumno, BecaAlumnoCon
                 new BecaAlumnoController(),
                 BecaAlumno.class
         );
+    }
+
+    @Override
+    protected Rol[] getRolesLecturaGlobal() {
+        return new Rol[]{ Rol.DIRECTOR, Rol.SECRETARIO };
+    }
+
+    @Override
+    protected Rol[] getRolesEscritura() {
+        return new Rol[]{ Rol.DIRECTOR, Rol.SECRETARIO };
+    }
+
+    @Override
+    protected Integer extraerDniPropietario(BecaAlumno entidad) {
+        return (entidad != null && entidad.getAlumno() != null) ? entidad.getAlumno().getDni() : null;
     }
 
     @Override
@@ -44,6 +60,12 @@ public class BecaAlumnoServlet extends ServletGenerico<BecaAlumno, BecaAlumnoCon
                 }
 
                 Integer dni = Integer.parseInt(dniParam.trim());
+
+                // Anti-IDOR: ALUMNO_PADRE solo puede ver becas de sus hijos vinculados
+                //Si soy padre solo puedo buscar por URL los datos de beca de mi hijo.
+                if (!verificarAccesoAAlumno(req, resp, dni)) {
+                    return;
+                }
 
                 Alumno alumnoFiltro = new Alumno();
                 alumnoFiltro.setDni(dni);

@@ -1,108 +1,60 @@
 ### ==========================================
-### PRUEBAS DE SEGURIDAD — FASE 4 (Identidad, Usuarios y Vínculo Familiar)
+### PRUEBAS DE SEGURIDAD — FASES 4, 5 y 6 (JWT, AuthFilter, RBAC y Anti-IDOR)
 ### Contexto local: http://localhost:8080/universidad/api
+###
+### PRERREQUISITO (si la BD está vacía):
+### Como AuthFilter (Fase 5) ya protege /api/usuarios, necesitás al menos un
+### usuario DIRECTOR existente en BD (creado en Fase 4 o insertado por SQL con
+### hash BCrypt) para ejecutar el login inicial del bloque 2.
 ### ==========================================
 
 @baseUrl = http://localhost:8080/universidad/api
-@alumnoDni = 40123456
+@alumnoPropioDni = 40123456
+@alumnoAjenoDni = 40999999
+@cuotaPropiaId = 1
+@cuotaAjenaId = 2
+@directorId = 1
+@secretarioId = 2
 @familiaId = 3
 
-### 1. Crear usuario DIRECTOR inicial (antes de activar AuthFilter en Fase 5)
-# Esperado: 201 Created | respuesta sin passwordHash
-POST {{baseUrl}}/usuarios
+
+### ==========================================
+### 1. FASE 5 — AuthFilter (Validación de JWT)
+### ==========================================
+
+### 1.1 Sin header Authorization -> 401 Unauthorized
+GET {{baseUrl}}/cursos
+Accept: application/json
+
+### 1.2 Con token inválido / adulterado -> 401 Unauthorized
+GET {{baseUrl}}/cursos
+Authorization: Bearer token.invalido.adulterado
+Accept: application/json
+
+### 1.3 Login con contraseña incorrecta (ruta pública, sin Bearer) -> 401 Unauthorized
+POST {{baseUrl}}/auth/login
 Content-Type: application/json
 
 {
   "email": "director@universidad.edu",
-  "password": "admin123",
-  "rol": "DIRECTOR",
-  "activo": true
+  "password": "claveIncorrecta"
 }
 
-> {%
-    if (response.status === 201 && response.body.id) {
-        client.global.set("directorId", response.body.id);
-    }
-%}
-
-### 2. Crear usuario SECRETARIO (activo omitido -> default true)
-# Esperado: 201 Created
-POST {{baseUrl}}/usuarios
+### 1.4 Login con email inexistente -> 401 Unauthorized (nunca 500)
+POST {{baseUrl}}/auth/login
 Content-Type: application/json
 
 {
-  "email": "secretario@universidad.edu",
-  "password": "sec123",
-  "rol": "SECRETARIO"
+  "email": "noexiste@universidad.edu",
+  "password": "admin123"
 }
 
-> {%
-    if (response.status === 201 && response.body.id) {
-        client.global.set("secretarioId", response.body.id);
-    }
-%}
 
-### 3. Crear usuario ALUMNO_PADRE
-# Esperado: 201 Created
-POST {{baseUrl}}/usuarios
-Content-Type: application/json
+### ==========================================
+### 2. LOGIN POR ROL (Captura tokens globales)
+### ==========================================
 
-{
-  "email": "familia@universidad.edu",
-  "password": "fam123",
-  "rol": "ALUMNO_PADRE"
-}
-
-> {%
-    if (response.status === 201 && response.body.id) {
-        client.global.set("familiaId", response.body.id);
-    }
-%}
-
-### 4. Error esperado (400): Email duplicado (case-insensitive)
-POST {{baseUrl}}/usuarios
-Content-Type: application/json
-
-{
-  "email": "DIRECTOR@universidad.edu",
-  "password": "otraClave",
-  "rol": "DIRECTOR"
-}
-
-### 5. Error esperado (400): Falta rol
-POST {{baseUrl}}/usuarios
-Content-Type: application/json
-
-{
-  "email": "sinrol@universidad.edu",
-  "password": "clave123"
-}
-
-### 6. Listar usuarios (clásico)
-GET {{baseUrl}}/usuarios
-Accept: application/json
-
-### 7. Listar usuarios (paginado)
-GET {{baseUrl}}/usuarios?page=1&size=10
-Accept: application/json
-
-### 8. Obtener usuario por ID
-GET {{baseUrl}}/usuarios/{{familiaId}}
-Accept: application/json
-
-### 9. Actualizar rol / estado de usuario (preserva passwordHash)
-PUT {{baseUrl}}/usuarios
-Content-Type: application/json
-
-{
-  "id": {{familiaId}},
-  "email": "familia@universidad.edu",
-  "rol": "ALUMNO_PADRE",
-  "activo": true
-}
-
-### 10. Login exitoso como DIRECTOR (guarda JWT en auth_token)
-# Esperado: 200 OK | { token, email, rol }
+### 2.1 Login como DIRECTOR -> 200 OK (guarda director_token)
 POST {{baseUrl}}/auth/login
 Content-Type: application/json
 
@@ -113,11 +65,26 @@ Content-Type: application/json
 
 > {%
     if (response.status === 200 && response.body.token) {
-        client.global.set("auth_token", response.body.token);
+        client.global.set("director_token", response.body.token);
     }
 %}
 
-### 11. Login exitoso como ALUMNO_PADRE (guarda JWT en familia_token)
+### 2.2 Login como SECRETARIO -> 200 OK (guarda secretario_token)
+POST {{baseUrl}}/auth/login
+Content-Type: application/json
+
+{
+  "email": "secretario@universidad.edu",
+  "password": "sec123"
+}
+
+> {%
+    if (response.status === 200 && response.body.token) {
+        client.global.set("secretario_token", response.body.token);
+    }
+%}
+
+### 2.3 Login como ALUMNO_PADRE -> 200 OK (guarda familia_token)
 POST {{baseUrl}}/auth/login
 Content-Type: application/json
 
@@ -132,58 +99,310 @@ Content-Type: application/json
     }
 %}
 
-### 12. Error esperado (401): Contraseña incorrecta
-POST {{baseUrl}}/auth/login
+
+### ==========================================
+### 3. FASE 6 — RBAC EN USUARIOS (Jerarquía sin escalación)
+### ==========================================
+
+### 3.1 DIRECTOR lista usuarios -> 200 OK
+GET {{baseUrl}}/usuarios?page=1&size=10
+Authorization: Bearer {{director_token}}
+Accept: application/json
+
+### 3.2 SECRETARIO lista usuarios -> 200 OK
+GET {{baseUrl}}/usuarios
+Authorization: Bearer {{secretario_token}}
+Accept: application/json
+
+### 3.3 ALUMNO_PADRE intenta listar usuarios -> 403 Forbidden
+GET {{baseUrl}}/usuarios
+Authorization: Bearer {{familia_token}}
+Accept: application/json
+
+### 3.4 SECRETARIO intenta crear cuenta DIRECTOR -> 403 Forbidden
+POST {{baseUrl}}/usuarios
+Authorization: Bearer {{secretario_token}}
 Content-Type: application/json
 
 {
+  "email": "director.trucho@universidad.edu",
+  "password": "hack123",
+  "rol": "DIRECTOR"
+}
+
+### 3.5 SECRETARIO intenta crear cuenta SECRETARIO -> 403 Forbidden
+POST {{baseUrl}}/usuarios
+Authorization: Bearer {{secretario_token}}
+Content-Type: application/json
+
+{
+  "email": "otro.sec@universidad.edu",
+  "password": "sec123",
+  "rol": "SECRETARIO"
+}
+
+### 3.6 SECRETARIO crea cuenta ALUMNO_PADRE -> 201 Created
+POST {{baseUrl}}/usuarios
+Authorization: Bearer {{secretario_token}}
+Content-Type: application/json
+
+{
+  "email": "familia.nueva@universidad.edu",
+  "password": "fam123",
+  "rol": "ALUMNO_PADRE"
+}
+
+> {%
+    if (response.status === 201 && response.body.id) {
+        client.global.set("familiaNuevaId", response.body.id);
+    }
+%}
+
+### 3.7 SECRETARIO intenta escalar una cuenta ALUMNO_PADRE a DIRECTOR -> 403 Forbidden
+PUT {{baseUrl}}/usuarios
+Authorization: Bearer {{secretario_token}}
+Content-Type: application/json
+
+{
+  "id": {{familiaNuevaId}},
+  "email": "familia.nueva@universidad.edu",
+  "rol": "DIRECTOR",
+  "activo": true
+}
+
+### 3.8 SECRETARIO intenta modificar cuenta DIRECTOR -> 403 Forbidden
+PUT {{baseUrl}}/usuarios
+Authorization: Bearer {{secretario_token}}
+Content-Type: application/json
+
+{
+  "id": {{directorId}},
   "email": "director@universidad.edu",
-  "password": "claveIncorrecta"
+  "rol": "DIRECTOR",
+  "activo": false
 }
 
-### 13. Error esperado (401): Email inexistente (no debe devolver 500)
-POST {{baseUrl}}/auth/login
+### 3.9 SECRETARIO actualiza estado de cuenta ALUMNO_PADRE -> 200 OK
+PUT {{baseUrl}}/usuarios
+Authorization: Bearer {{secretario_token}}
 Content-Type: application/json
 
 {
-  "email": "noexiste@universidad.edu",
-  "password": "admin123"
+  "id": {{familiaNuevaId}},
+  "email": "familia.nueva@universidad.edu",
+  "rol": "ALUMNO_PADRE",
+  "activo": false
 }
 
-### 14. Vincular alumno con cuenta familiar
-# Esperado: 200 OK | Alumno (sin exponer datos de Usuario)
-PUT {{baseUrl}}/alumnos/{{alumnoDni}}/usuario
+### 3.10 DIRECTOR crea cuenta SECRETARIO -> 201 Created
+POST {{baseUrl}}/usuarios
+Authorization: Bearer {{director_token}}
+Content-Type: application/json
+
+{
+  "email": "secretario2@universidad.edu",
+  "password": "sec123",
+  "rol": "SECRETARIO"
+}
+
+> {%
+    if (response.status === 201 && response.body.id) {
+        client.global.set("secretario2Id", response.body.id);
+    }
+%}
+
+### 3.11 SECRETARIO intenta eliminar cuenta SECRETARIO -> 403 Forbidden
+DELETE {{baseUrl}}/usuarios
+Authorization: Bearer {{secretario_token}}
+Content-Type: application/json
+
+{
+  "id": {{secretario2Id}}
+}
+
+### 3.12 DIRECTOR elimina cuenta SECRETARIO creada de prueba -> 200 OK
+DELETE {{baseUrl}}/usuarios
+Authorization: Bearer {{director_token}}
+Content-Type: application/json
+
+{
+  "id": {{secretario2Id}}
+}
+
+### 3.13 SECRETARIO elimina cuenta ALUMNO_PADRE creada de prueba -> 200 OK
+DELETE {{baseUrl}}/usuarios
+Authorization: Bearer {{secretario_token}}
+Content-Type: application/json
+
+{
+  "id": {{familiaNuevaId}}
+}
+
+
+### ==========================================
+### 4. FASE 6 — RBAC EN CATÁLOGOS ESTRUCTURALES vs OPERATIVOS
+### ==========================================
+
+### 4.1 ALUMNO_PADRE puede leer catálogos (cursos, becas, ciclos, anioslectivos) -> 200 OK
+GET {{baseUrl}}/cursos
+Authorization: Bearer {{familia_token}}
+Accept: application/json
+
+### 4.2 SECRETARIO intenta crear un curso (solo DIRECTOR) -> 403 Forbidden
+POST {{baseUrl}}/cursos
+Authorization: Bearer {{secretario_token}}
+Content-Type: application/json
+
+{
+  "nivel": 9,
+  "division": 9
+}
+
+### 4.3 SECRETARIO intenta crear una beca (solo DIRECTOR) -> 403 Forbidden
+POST {{baseUrl}}/becas
+Authorization: Bearer {{secretario_token}}
+Content-Type: application/json
+
+{
+  "tipo": "PruebaNoAutorizada",
+  "descuento": 10.00
+}
+
+### 4.4 DIRECTOR crea curso -> 201 Created
+POST {{baseUrl}}/cursos
+Authorization: Bearer {{director_token}}
+Content-Type: application/json
+
+{
+  "nivel": 9,
+  "division": 9
+}
+
+> {%
+    if (response.status === 201 && response.body.id) {
+        client.global.set("cursoTestId", response.body.id);
+    }
+%}
+
+### 4.5 DIRECTOR elimina el curso de prueba -> 200 OK
+DELETE {{baseUrl}}/cursos
+Authorization: Bearer {{director_token}}
+Content-Type: application/json
+
+{
+  "id": {{cursoTestId}}
+}
+
+### 4.6 SECRETARIO vincula alumno propio con cuenta familiar -> 200 OK
+PUT {{baseUrl}}/alumnos/{{alumnoPropioDni}}/usuario
+Authorization: Bearer {{secretario_token}}
 Content-Type: application/json
 
 {
   "usuarioId": {{familiaId}}
 }
 
-### 15. Error esperado (400): Vincular usuario inexistente
-PUT {{baseUrl}}/alumnos/{{alumnoDni}}/usuario
-Content-Type: application/json
-
-{
-  "usuarioId": 99999
-}
-
-### 16. Desvincular alumno de cuenta familiar
-PUT {{baseUrl}}/alumnos/{{alumnoDni}}/usuario
-Content-Type: application/json
-
-{
-  "usuarioId": null
-}
-
-### 17. Volver a vincular para dejar listo para Fase 5
-PUT {{baseUrl}}/alumnos/{{alumnoDni}}/usuario
+### 4.7 ALUMNO_PADRE intenta vincular usuario a un alumno -> 403 Forbidden
+PUT {{baseUrl}}/alumnos/{{alumnoPropioDni}}/usuario
+Authorization: Bearer {{familia_token}}
 Content-Type: application/json
 
 {
   "usuarioId": {{familiaId}}
 }
 
-### 18. Consultar alumnos del usuario autenticado (requiere AuthFilter activo en Fase 5; sin filtro devuelve 401)
+
+### ==========================================
+### 5. FASE 6 — ANTI-IDOR (ALUMNO_PADRE)
+### ==========================================
+
+### 5.1 [POSITIVO] Consultar sus propios hijos vinculados -> 200 OK
 GET {{baseUrl}}/alumnos/mis-alumnos
 Authorization: Bearer {{familia_token}}
 Accept: application/json
+
+### 5.2 [POSITIVO] Consultar ficha de su propio hijo -> 200 OK
+GET {{baseUrl}}/alumnos/{{alumnoPropioDni}}
+Authorization: Bearer {{familia_token}}
+Accept: application/json
+
+### 5.3 [POSITIVO] Consultar cuotas de su propio hijo -> 200 OK
+GET {{baseUrl}}/cuotas?alumnoDni={{alumnoPropioDni}}
+Authorization: Bearer {{familia_token}}
+Accept: application/json
+
+### 5.4 [POSITIVO] Consultar inscripciones de su propio hijo -> 200 OK
+GET {{baseUrl}}/inscripciones?alumnoDni={{alumnoPropioDni}}
+Authorization: Bearer {{familia_token}}
+Accept: application/json
+
+### 5.5 [POSITIVO] Consultar becas de su propio hijo -> 200 OK
+GET {{baseUrl}}/becaalumno?alumnoDni={{alumnoPropioDni}}
+Authorization: Bearer {{familia_token}}
+Accept: application/json
+
+### 5.6 [POSITIVO] Consultar pagos de una cuota de su propio hijo -> 200 OK
+GET {{baseUrl}}/pagos?cuotaId={{cuotaPropiaId}}
+Authorization: Bearer {{familia_token}}
+Accept: application/json
+
+### 5.7 [NEGATIVO] ALUMNO_PADRE intenta listar TODOS los alumnos -> 403 Forbidden
+GET {{baseUrl}}/alumnos
+Authorization: Bearer {{familia_token}}
+Accept: application/json
+
+### 5.8 [NEGATIVO] ALUMNO_PADRE intenta buscar alumnos por apellido -> 403 Forbidden
+GET {{baseUrl}}/alumnos?apellido=a
+Authorization: Bearer {{familia_token}}
+Accept: application/json
+
+### 5.9 [NEGATIVO] ALUMNO_PADRE intenta ver ficha de alumno ajeno -> 403 Forbidden
+GET {{baseUrl}}/alumnos/{{alumnoAjenoDni}}
+Authorization: Bearer {{familia_token}}
+Accept: application/json
+
+### 5.10 [NEGATIVO] ALUMNO_PADRE intenta ver cuotas de alumno ajeno -> 403 Forbidden
+GET {{baseUrl}}/cuotas?alumnoDni={{alumnoAjenoDni}}
+Authorization: Bearer {{familia_token}}
+Accept: application/json
+
+### 5.11 [NEGATIVO] ALUMNO_PADRE intenta listar TODAS las cuotas -> 403 Forbidden
+GET {{baseUrl}}/cuotas
+Authorization: Bearer {{familia_token}}
+Accept: application/json
+
+### 5.12 [NEGATIVO] ALUMNO_PADRE intenta ver inscripciones de alumno ajeno -> 403 Forbidden
+GET {{baseUrl}}/inscripciones?alumnoDni={{alumnoAjenoDni}}
+Authorization: Bearer {{familia_token}}
+Accept: application/json
+
+### 5.13 [NEGATIVO] ALUMNO_PADRE intenta ver inscripciones de un ciclo -> 403 Forbidden
+GET {{baseUrl}}/inscripciones?cicloId=1
+Authorization: Bearer {{familia_token}}
+Accept: application/json
+
+### 5.14 [NEGATIVO] ALUMNO_PADRE intenta ver becas de alumno ajeno -> 403 Forbidden
+GET {{baseUrl}}/becaalumno?alumnoDni={{alumnoAjenoDni}}
+Authorization: Bearer {{familia_token}}
+Accept: application/json
+
+### 5.15 [NEGATIVO] ALUMNO_PADRE intenta ver pagos de una cuota ajena -> 403 Forbidden
+GET {{baseUrl}}/pagos?cuotaId={{cuotaAjenaId}}
+Authorization: Bearer {{familia_token}}
+Accept: application/json
+
+### 5.16 [NEGATIVO] ALUMNO_PADRE intenta listar TODOS los pagos -> 403 Forbidden
+GET {{baseUrl}}/pagos
+Authorization: Bearer {{familia_token}}
+Accept: application/json
+
+### 5.17 [NEGATIVO] ALUMNO_PADRE intenta registrar un pago -> 403 Forbidden
+POST {{baseUrl}}/pagos
+Authorization: Bearer {{familia_token}}
+Content-Type: application/json
+
+{
+  "cuota": { "id": {{cuotaPropiaId}} },
+  "formaPago": "EFECTIVO",
+  "importe": 100.00
+}

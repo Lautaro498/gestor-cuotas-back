@@ -24,7 +24,6 @@ public class Curso implements EntityInterface{
 	private Integer division;
 	
 	public Curso() {
-		// TODO Auto-generated constructor stub
 	}
 	
 	public Curso(int nivel, int division) {
@@ -67,10 +66,7 @@ public class Curso implements EntityInterface{
 
 	@Override
 	public int hashCode() {
-		// Genera el hash estático para la clase, ignorando el id autogeneradoE
-		// return Objects.hash(nivel, division);
-		// Solo si nunca van a cambiar.
-		//TODO verificar hash.
+		// Hash constante por clase para mantener consistencia en entidades JPA con ID autogenerado
 		return getClass().hashCode();
 	}
 

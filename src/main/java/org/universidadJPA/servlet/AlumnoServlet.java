@@ -9,6 +9,7 @@ import org.universidadJPA.dto.PageRequest;
 import org.universidadJPA.dto.PaginaDTO;
 import org.universidadJPA.dto.VincularUsuarioAlumnoDTO;
 import org.universidadJPA.entities.Alumno;
+import org.universidadJPA.entities.Rol;
 import org.universidadJPA.entities.Usuario;
 
 import java.io.IOException;
@@ -23,6 +24,21 @@ public class AlumnoServlet extends ServletGenerico<Alumno, AlumnoController> {
 
     public AlumnoServlet() {
         super(new AlumnoController(), Alumno.class);
+    }
+
+    @Override
+    protected Rol[] getRolesLecturaGlobal() {
+        return new Rol[]{ Rol.DIRECTOR, Rol.SECRETARIO };
+    }
+
+    @Override
+    protected Rol[] getRolesEscritura() {
+        return new Rol[]{ Rol.DIRECTOR, Rol.SECRETARIO };
+    }
+
+    @Override
+    protected Integer extraerDniPropietario(Alumno entidad) {
+        return (entidad != null) ? entidad.getDni() : null;
     }
 
     // ==========================================
@@ -40,7 +56,7 @@ public class AlumnoServlet extends ServletGenerico<Alumno, AlumnoController> {
             resp.setCharacterEncoding("UTF-8");
 
             try {
-                Integer usuarioId = (Integer) req.getAttribute("usuarioId");
+                Integer usuarioId = getUsuarioId(req);
                 if (usuarioId == null) {
                     resp.setStatus(HttpServletResponse.SC_UNAUTHORIZED);
                     resp.getWriter().print("{\"error\": \"Usuario no autenticado\"}");
@@ -67,8 +83,11 @@ public class AlumnoServlet extends ServletGenerico<Alumno, AlumnoController> {
 
         try {
             // ESCENARIO 1: GET BY APELLIDO (/api/alumnos?apellido=pepito[&page=1&size=20])
-            // Solo intervenimos si el filtro específico existe
             if ((pathInfo == null || "/".equals(pathInfo)) && apellido != null && !apellido.trim().isEmpty()) {
+                if (!requerirRoles(req, resp, getRolesLecturaGlobal())) {
+                    //Si no esta autorizado para listar todos los alumnos por apellido retorna.
+                    return;
+                }
 
                 resp.setContentType("application/json");
                 resp.setCharacterEncoding("UTF-8");
@@ -88,8 +107,6 @@ public class AlumnoServlet extends ServletGenerico<Alumno, AlumnoController> {
                     resp.getWriter().print(gson.toJson(toResponseList(alumnosEncontrados)));
                 }
 
-                // IMPORTANTE: El return corta la ejecución aquí.
-                // El padre nunca se entera de que hubo una petición.
                 return;
             }
 
@@ -102,11 +119,12 @@ public class AlumnoServlet extends ServletGenerico<Alumno, AlumnoController> {
             resp.setStatus(HttpServletResponse.SC_INTERNAL_SERVER_ERROR);
             String mensaje = (e.getMessage() != null) ? e.getMessage().replace("\"", "'") : "Error interno del servidor";
             resp.getWriter().print("{\"error\": \"" + mensaje + "\"}");
-            return; // Cortamos también si hubo un error en la parte específica
+            return;
         }
 
-        // ESCENARIOS 2 y 3: GET ALL y GET ONE
-        // Si no vino ningún filtro de los de arriba, le pasamos la pelota al ServletGenerico
+        // ESCENARIOS 2 y 3: GET ALL (DIRECTOR/SECRETARIO) y GET ONE (Anti-IDOR)
+        // Genericamente solo autoriza a los definidos como globales. En este caso director/secretario.
+        // Ya el Alumno_Padre debería haber resuelto su consulta.
         super.doGet(req, resp);
     }
 
@@ -119,6 +137,10 @@ public class AlumnoServlet extends ServletGenerico<Alumno, AlumnoController> {
 
         // Escenario específico: PUT /api/alumnos/{dni}/usuario
         if (pathInfo != null && pathInfo.endsWith("/usuario")) {
+            if (!requerirRoles(req, resp, getRolesEscritura())) {
+                return;
+            }
+
             resp.setContentType("application/json");
             resp.setCharacterEncoding("UTF-8");
 

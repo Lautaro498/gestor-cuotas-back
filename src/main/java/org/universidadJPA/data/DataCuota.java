@@ -18,10 +18,9 @@ public class DataCuota extends DataGenerico<Cuota>{
         super(Cuota.class);
     }
 
-    //TODO Verficiar para que se ordene por mes, año e id
     @Override
     protected String getDefaultOrderBy() {
-        return "e.mes DESC, e.id DESC";
+        return "e.inscripcion.cicloLectivo.anioLectivo.anio DESC, e.mes DESC, e.id DESC";
     }
 
     /**

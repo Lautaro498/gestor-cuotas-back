@@ -11,6 +11,7 @@ import org.universidadJPA.dto.PaginaDTO;
 import org.universidadJPA.entities.*;
 
 import java.io.IOException;
+import java.util.ArrayList;
 import java.util.List;
 
 @WebServlet("/api/cuotas/*")
@@ -19,6 +20,28 @@ public class CuotaServlet extends ServletGenerico<Cuota, CuotaController> {
     public CuotaServlet() {
         super(new CuotaController(),
                 Cuota.class);
+    }
+
+    //Podría usarse un SET? Para evitar repetidos...
+    @Override
+    protected Rol[] getRolesLecturaGlobal() {
+
+
+        return new Rol[]{ Rol.DIRECTOR, Rol.SECRETARIO };
+        //Equivalente a poner
+        //roles = new Rol[2]; roles[0] = Rol.DIRECTOR; roles[1]=Rol.SECRETARIO
+    }
+
+    @Override
+    protected Rol[] getRolesEscritura() {
+        return new Rol[]{ Rol.DIRECTOR, Rol.SECRETARIO };
+    }
+
+    @Override
+    protected Integer extraerDniPropietario(Cuota entidad) {
+        return (entidad != null && entidad.getInscripcion() != null && entidad.getInscripcion().getAlumno() != null)
+                ? entidad.getInscripcion().getAlumno().getDni()
+                : null;
     }
 
     @Override
@@ -42,6 +65,11 @@ public class CuotaServlet extends ServletGenerico<Cuota, CuotaController> {
                 }
 
                 Integer dni = Integer.parseInt(dniParam.trim());
+
+                // Anti-IDOR: ALUMNO_PADRE solo puede ver cuotas de sus hijos vinculados
+                if (!verificarAccesoAAlumno(req, resp, dni)) {
+                    return;
+                }
 
                 Alumno alumnoFiltro = new Alumno();
                 alumnoFiltro.setDni(dni);
@@ -71,7 +99,7 @@ public class CuotaServlet extends ServletGenerico<Cuota, CuotaController> {
             return;
         }
 
-        // Escenarios estandar: GET /api/cuotas o GET /api/cuotas/{id}
+        // Escenarios estandar: GET /api/cuotas (DIRECTOR/SECRETARIO) o GET /api/cuotas/{id} (Anti-IDOR)
         super.doGet(req, resp);
     }
 
@@ -81,16 +109,19 @@ public class CuotaServlet extends ServletGenerico<Cuota, CuotaController> {
 
         String pathInfo = req.getPathInfo();
 
-        if("/generar".equals(pathInfo) || "/generar/".equals(pathInfo)) {
+        if ("/generar".equals(pathInfo) || "/generar/".equals(pathInfo)) {
+            if (!requerirRoles(req, resp, getRolesEscritura())) {
+                return;
+            }
+
             resp.setContentType("application/json");
             resp.setCharacterEncoding("UTF-8");
 
             try {
                 GenerarCuotasDTO dto = gson.fromJson(req.getReader(), GenerarCuotasDTO.class);
-                if(dto==null) {
+                if (dto == null) {
                     throw new IllegalArgumentException("Debe ingresar el cuerpo de la petición");
                 }
-
 
                 CicloLectivo cl = new CicloLectivo();
                 cl.setId(dto.getCicloLectivoId());
@@ -100,13 +131,12 @@ public class CuotaServlet extends ServletGenerico<Cuota, CuotaController> {
                 resp.setStatus(HttpServletResponse.SC_CREATED);
                 resp.getWriter().print(gson.toJson(toResponseList(cuotasGeneradas)));
             } catch (Exception e) {
-                resp.setStatus(HttpServletResponse.SC_BAD_REQUEST); // 400 Bad Request
+                resp.setStatus(HttpServletResponse.SC_BAD_REQUEST);
                 String mensaje = (e.getMessage() != null) ? e.getMessage().replace("\"", "'") : "Error en la solicitud";
                 resp.getWriter().print("{\"error\": \"" + mensaje + "\"}");
             }
             return;
         }
-        super.doPost(req,resp);
-
+        super.doPost(req, resp);
     }
 }

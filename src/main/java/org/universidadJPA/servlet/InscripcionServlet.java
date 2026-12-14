@@ -14,6 +14,7 @@ import org.universidadJPA.dto.PaginaDTO;
 import org.universidadJPA.entities.Alumno;
 import org.universidadJPA.entities.CicloLectivo;
 import org.universidadJPA.entities.Inscripcion;
+import org.universidadJPA.entities.Rol;
 
 import java.io.IOException;
 import java.util.ArrayList;
@@ -33,25 +34,40 @@ public class InscripcionServlet extends ServletGenerico<Inscripcion, Inscripcion
     }
 
     @Override
+    protected Rol[] getRolesLecturaGlobal() {
+        return new Rol[]{ Rol.DIRECTOR, Rol.SECRETARIO };
+    }
+
+    @Override
+    protected Rol[] getRolesEscritura() {
+        return new Rol[]{ Rol.DIRECTOR, Rol.SECRETARIO };
+    }
+
+    @Override
+    protected Integer extraerDniPropietario(Inscripcion entidad) {
+        return (entidad != null && entidad.getAlumno() != null) ? entidad.getAlumno().getDni() : null;
+    }
+
+    @Override
     protected Object toResponse(Inscripcion entidad) {
         return entidad != null ? new InscripcionResponseDTO(entidad) : null;
     }
 
     @Override
     protected void doPost(HttpServletRequest req, HttpServletResponse resp) throws IOException {
-
-        //Si la ruta es /inscripcion/migracion
-        //Ejecuta el metodo migrar
-        //ya se ejecuta arriba:
         String pathInfo = req.getPathInfo();
 
-        if("/migracion".equals(pathInfo) || "/migracion/".equals(pathInfo)) {
+        if ("/migracion".equals(pathInfo) || "/migracion/".equals(pathInfo)) {
+            if (!requerirRoles(req, resp, getRolesEscritura())) {
+                return;
+            }
+
             resp.setContentType("application/json");
             resp.setCharacterEncoding("UTF-8");
 
             try {
                 MigrarCicloLectivoDTO migracion = gson.fromJson(req.getReader(), MigrarCicloLectivoDTO.class);
-                if(migracion == null) {
+                if (migracion == null) {
                     throw new IllegalArgumentException("Debe ingresar los parametros solicitados para migrar");
                 }
                 CicloLectivo clNuevo = new CicloLectivo();
@@ -61,13 +77,12 @@ public class InscripcionServlet extends ServletGenerico<Inscripcion, Inscripcion
                 List<Alumno> alumnosLista = new ArrayList<>();
 
                 if (migracion.getAlumnosDniPasaron() != null) {
-                        for (Integer dni : migracion.getAlumnosDniPasaron()) {
-                            Alumno a = new Alumno();
-                            a.setDni(dni);
-                            alumnosLista.add(a);
-                        }
+                    for (Integer dni : migracion.getAlumnosDniPasaron()) {
+                        Alumno a = new Alumno();
+                        a.setDni(dni);
+                        alumnosLista.add(a);
+                    }
                 }
-
 
                 List<Inscripcion> nuevasInscripciones = controller.migrarAlumnos(clAnterior, clNuevo, alumnosLista);
 
@@ -93,6 +108,10 @@ public class InscripcionServlet extends ServletGenerico<Inscripcion, Inscripcion
 
         // Escenario específico 1: GET /api/inscripciones?cicloId=1[&page=1&size=20]
         if ((pathInfo == null || "/".equals(pathInfo)) && cicloIdParam != null) {
+            if (!requerirRoles(req, resp, getRolesLecturaGlobal())) {
+                return;
+            }
+
             resp.setContentType("application/json");
             resp.setCharacterEncoding("UTF-8");
 
@@ -117,7 +136,7 @@ public class InscripcionServlet extends ServletGenerico<Inscripcion, Inscripcion
 
                     InscripcionesPorCicloPaginadoDTO respuesta = new InscripcionesPorCicloPaginadoDTO(cicloHidratado, pagina);
 
-                    resp.setStatus(HttpServletResponse.SC_OK); // 200 OK
+                    resp.setStatus(HttpServletResponse.SC_OK);
                     resp.getWriter().print(gson.toJson(respuesta));
                 } else {
                     List<Inscripcion> inscripciones = controller.getInscripcionesByCicloLectivo(cl);
@@ -129,7 +148,7 @@ public class InscripcionServlet extends ServletGenerico<Inscripcion, Inscripcion
 
                     InscripcionesPorCicloDTO respuesta = new InscripcionesPorCicloDTO(cicloHidratado, inscripciones);
 
-                    resp.setStatus(HttpServletResponse.SC_OK); // 200 OK
+                    resp.setStatus(HttpServletResponse.SC_OK);
                     resp.getWriter().print(gson.toJson(respuesta));
                 }
 
@@ -155,6 +174,11 @@ public class InscripcionServlet extends ServletGenerico<Inscripcion, Inscripcion
                 }
 
                 Integer dni = Integer.parseInt(alumnoDniParam.trim());
+
+                // Anti-IDOR: ALUMNO_PADRE solo puede ver inscripciones de sus hijos vinculados
+                if (!verificarAccesoAAlumno(req, resp, dni)) {
+                    return;
+                }
 
                 Alumno alumnoFiltro = new Alumno();
                 alumnoFiltro.setDni(dni);

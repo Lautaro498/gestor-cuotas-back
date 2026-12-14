@@ -10,7 +10,8 @@ Este documento describe el contrato completo de la API backend (**UniversidadJPA
 * **Content-Type:** Todas las peticiones con cuerpo deben enviar `Content-Type: application/json` (UTF-8).
 * **Formato de fechas (`LocalDate`):** Usar siempre strings ISO **`"YYYY-MM-DD"`** (ejemplo: `"2026-11-25"`). El backend siempre responde en este formato.
 * **Omisión de campos `null` en respuestas:** Gson omite del JSON cualquier atributo cuyo valor sea `null` (por ejemplo `fechaHasta` en una beca sin vencimiento, `becaAlumnoId` en una cuota sin beca, `pagos` en una cuota sin pagos realizados o `cantidadAlumnos` inmediatamente tras un `POST`). Por eso en TypeScript esos campos se tipan como opcionales (`?`).
-* **Formato de errores:** Ante errores de validación (`400`), recurso no encontrado (`404`) o error interno (`500`), el backend responde:
+* **Autenticación JWT (obligatoria en `/api/*`):** Todos los endpoints bajo `/api/*` (salvo `POST /api/auth/login` y las peticiones `OPTIONS` de CORS) exigen el encabezado `Authorization: Bearer <token>` validado por `AuthFilter`. Ver detalle completo, interceptor Angular y matriz de permisos en la **Sección 4**.
+* **Formato de errores:** Ante errores de validación (`400`), falta de autenticación o token inválido/expirado (`401`), falta de permisos o bloqueo Anti-IDOR (`403`), recurso no encontrado (`404`) o error interno (`500`), el backend responde:
   ```json
   { "error": "Mensaje descriptivo del error" }
   ```
@@ -33,7 +34,7 @@ Este documento describe el contrato completo de la API backend (**UniversidadJPA
   * **Con `page` y/o `size`:** se devuelve `PaginaDTO<T>` (`data`, `page`, `size`, `totalElements`, `totalPages`). En `GET /api/inscripciones?cicloId={id}&page=...` se devuelve `InscripcionesPorCicloPaginadoDTO` (`cicloLectivo` + `inscripciones: PaginaDTO<InscripcionItemDTO>`).
   * **Excepción:** `GET /api/pagos?cuotaId={id}` devuelve siempre `PagosPorCuotaDTO` sin paginación.
   * **Errores de validación:** `page < 1`, `size < 1`, `size > 100` o valores no enteros devuelven `400 Bad Request` (`ErrorResponse`).
-  * **Ordenamiento determinístico por defecto:** `Alumno` (`apellido, nombre, dni ASC`), `Inscripcion` general / `?alumnoDni` (`fechaInscripcion, id DESC`), `Inscripcion?cicloId` (`alumno.apellido, alumno.nombre, id ASC`), `BecaAlumno` (`fechaDesde, id DESC`), `Cuota` general (`mes, id DESC`), `Cuota?alumnoDni` (`vencimiento, id ASC`), `Pago` (`fecha, id DESC`), resto (`id ASC`).
+  * **Ordenamiento determinístico por defecto:** `Alumno` (`apellido, nombre, dni ASC`), `Inscripcion` general / `?alumnoDni` (`fechaInscripcion, id DESC`), `Inscripcion?cicloId` (`alumno.apellido, alumno.nombre, id ASC`), `BecaAlumno` (`fechaDesde, id DESC`), `Cuota` general (`anioLectivo.anio, mes, id DESC`), `Cuota?alumnoDni` (`vencimiento, id ASC`), `Pago` (`fecha, id DESC`), resto (`id ASC`).
 
 ---
 
@@ -418,7 +419,7 @@ export interface VincularUsuarioAlumnoRequest {
 
 | Método | Ruta | Body / Query | Respuesta | Notas |
 | :--- | :--- | :--- | :--- | :--- |
-| `GET` | `/api/cuotas` | Query opcional: `?page=1&size=20` | `200` `CuotaResponse[]` \| `PaginaDTO<CuotaResponse>` | Lista completa de cuotas con métricas calculadas (`montoDescuento`, `totalPagado`, `saldoPendiente`) y arreglo `pagos` si existen (paginado por `mes DESC, id DESC`). |
+| `GET` | `/api/cuotas` | Query opcional: `?page=1&size=20` | `200` `CuotaResponse[]` \| `PaginaDTO<CuotaResponse>` | Lista completa de cuotas con métricas calculadas (`montoDescuento`, `totalPagado`, `saldoPendiente`) y arreglo `pagos` si existen (paginado por `anioLectivo.anio DESC, mes DESC, id DESC`). |
 | `GET` | `/api/cuotas?alumnoDni={dni}` | Query `alumnoDni`, opcional `?page=1&size=20` | `200` `CuotaResponse[]` \| `PaginaDTO<CuotaResponse>` | Cuotas de un alumno ordenadas por `vencimiento ASC, id ASC`. |
 | `GET` | `/api/cuotas/{id}` | — | `200` `CuotaResponse` / `404` | Obtiene por ID. |
 | `POST` | `/api/cuotas` | `CuotaRequest` | `201` `CuotaResponse` | Calcula automáticamente beca vigente e importe final. |
@@ -455,5 +456,62 @@ export interface VincularUsuarioAlumnoRequest {
 | `GET` | `/api/usuarios` | Query opcional: `?page=1&size=20` | `200` `Usuario[]` \| `PaginaDTO<Usuario>` | Lista cuentas de usuario (paginado por `email ASC, id ASC`). |
 | `GET` | `/api/usuarios/{id}` | — | `200` `Usuario` / `404` | Obtiene un usuario por ID. |
 | `POST` | `/api/usuarios` | `CrearUsuarioRequest` | `201` `Usuario` | Valida email único, hashea la contraseña y asigna `activo = true` por defecto. |
-| `PUT` | `/api/usuarios` | `Usuario` | `200` `Usuario` | Actualiza `email`, `rol` y `activo` preservando el `passwordHash` existente. |
-| `DELETE` | `/api/usuarios` | `{ "id": number }` | `200` `MensajeResponse` | Enviar ID en el body (se recomienda desactivar con `PUT` `activo: false` si tiene alumnos asociados). |
+| `PUT` | `/api/usuarios` | `Usuario` | `200` `Usuario` | Actualiza `email`, `rol` y `activo` preservando el `passwordHash` existente (`DIRECTOR` cualquier cuenta; `SECRETARIO` solo cuentas `ALUMNO_PADRE` sin escalar rol). |
+| `DELETE` | `/api/usuarios` | `{ "id": number }` | `200` `MensajeResponse` | Enviar ID en el body (`DIRECTOR` cualquier cuenta; `SECRETARIO` solo cuentas `ALUMNO_PADRE`; se recomienda desactivar con `PUT` `activo: false` si tiene alumnos asociados). |
+
+---
+
+## 4. Seguridad: Autenticación JWT, Roles (RBAC) y Anti-IDOR
+
+### 4.1. Interceptor Angular y manejo de `401` / `403`
+El backend exige el header `Authorization: Bearer <token>` en todas las rutas bajo `/api/*` excepto `POST /api/auth/login` (y las solicitudes `OPTIONS` de preflight CORS, procesadas primero por `CorsFilter` en `web.xml`).
+
+```typescript
+// auth.interceptor.ts (Angular HttpInterceptorFn)
+import { HttpInterceptorFn } from '@angular/common/http';
+import { inject } from '@angular/core';
+import { Router } from '@angular/router';
+import { catchError, throwError } from 'rxjs';
+
+export const authInterceptor: HttpInterceptorFn = (req, next) => {
+  const router = inject(Router);
+  const token = localStorage.getItem('token');
+
+  const authReq = token
+    ? req.clone({ setHeaders: { Authorization: `Bearer ${token}` } })
+    : req;
+
+  return next(authReq).pipe(
+    catchError((err) => {
+      if (err.status === 401) {
+        localStorage.removeItem('token');
+        router.navigate(['/login']);
+      }
+      // 403 Forbidden: el usuario está autenticado pero no tiene permiso o intenta ver datos ajenos
+      return throwError(() => err);
+    })
+  );
+};
+```
+
+* **`401 Unauthorized`:** Token ausente, mal formado, firma inválida o expirado (8 horas). Limpiar sesión y redirigir a `/login`.
+* **`403 Forbidden`:** Sesión válida, pero el rol no tiene permiso para esa operación o `ALUMNO_PADRE` intentó acceder a datos de un alumno que no está vinculado a su cuenta (**Anti-IDOR**). Mostrar alerta sin cerrar sesión.
+
+### 4.2. Matriz de Permisos por Rol (RBAC + Anti-IDOR)
+
+| Recurso / Endpoint | `DIRECTOR` | `SECRETARIO` | `ALUMNO_PADRE` |
+| :--- | :--- | :--- | :--- |
+| `POST /api/auth/login` | Público | Público | Público |
+| **Catálogos** (`/api/cursos`, `/api/anioslectivos`, `/api/ciclos`, `/api/becas`) | `GET`, `POST`, `PUT`, `DELETE` | Solo `GET` | Solo `GET` |
+| **Usuarios** (`/api/usuarios`, `/api/usuarios/{id}`) | `GET`, `POST`, `PUT`, `DELETE` (todos los roles) | `GET` (todos); `POST`/`PUT`/`DELETE` **solo sobre `ALUMNO_PADRE`** (sin escalar rol) | Denegado (`403`) |
+| **Alumnos** (`GET /api/alumnos`, `?apellido`, `POST`, `PUT`, `DELETE`, `PUT /{dni}/usuario`) | Permitido | Permitido | Denegado (`403`) |
+| `GET /api/alumnos/mis-alumnos` | Permitido (propios) | Permitido (propios) | Permitido (**sus hijos vinculados**) |
+| `GET /api/alumnos/{dni}` | Permitido | Permitido | Solo si el `dni` le pertenece (**Anti-IDOR**) |
+| **Inscripciones** (`GET` global, `?cicloId`, `POST`, `POST /migracion`, `PUT`, `DELETE`) | Permitido | Permitido | Denegado (`403`) |
+| `GET /api/inscripciones?alumnoDni={dni}` y `GET /api/inscripciones/{id}` | Permitido | Permitido | Solo si el alumno le pertenece (**Anti-IDOR**) |
+| **BecaAlumno** (`GET` global, `POST`, `PUT`, `DELETE`) | Permitido | Permitido | Denegado (`403`) |
+| `GET /api/becaalumno?alumnoDni={dni}` y `GET /api/becaalumno/{id}` | Permitido | Permitido | Solo si el alumno le pertenece (**Anti-IDOR**) |
+| **Cuotas** (`GET` global, `POST`, `POST /generar`, `PUT`, `DELETE`) | Permitido | Permitido | Denegado (`403`) |
+| `GET /api/cuotas?alumnoDni={dni}` y `GET /api/cuotas/{id}` | Permitido | Permitido | Solo si el alumno le pertenece (**Anti-IDOR**) |
+| **Pagos** (`GET` global, `POST`; `PUT`/`DELETE` bloqueados por inmutabilidad) | Permitido | Permitido | Denegado (`403`) |
+| `GET /api/pagos?cuotaId={id}` y `GET /api/pagos/{id}` | Permitido | Permitido | Solo si la cuota pertenece a un hijo vinculado (**Anti-IDOR**) |

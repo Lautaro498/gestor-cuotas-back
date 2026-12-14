@@ -1,13 +1,14 @@
 package org.universidadJPA.filter;
 
 import jakarta.servlet.*;
-import jakarta.servlet.annotation.WebFilter;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
 import java.util.Set;
 
-@WebFilter("/*")
+/**
+ * Filtro CORS registrado en WEB-INF/web.xml antes de AuthFilter.
+ */
 public class CorsFilter implements Filter {
 
     private static final Set<String> ORIGENES = Set.of(
