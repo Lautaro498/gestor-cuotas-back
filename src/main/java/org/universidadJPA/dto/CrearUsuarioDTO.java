@@ -17,15 +17,21 @@ public class CrearUsuarioDTO {
     @Expose
     private Boolean activo;
 
+    // Es seguro ignorar el warning de constructor sin uso: Gson lo invoca por reflexion al deserializar JSON.
     public CrearUsuarioDTO() {
     }
 
-    public CrearUsuarioDTO(String email, String password, Rol rol, Boolean activo) {
-        this.email = email;
-        this.password = password;
-        this.rol = rol;
-        this.activo = activo;
-    }
+    /*
+     * Codigo en desuso: este DTO se utiliza unicamente como entrada HTTP y Gson lo instancia
+     * por reflexion usando el constructor vacio, sin instanciacion manual desde Java.
+     *
+     * public CrearUsuarioDTO(String email, String password, Rol rol, Boolean activo) {
+     *     this.email = email;
+     *     this.password = password;
+     *     this.rol = rol;
+     *     this.activo = activo;
+     * }
+     */
 
     public String getEmail() {
         return email;

@@ -99,6 +99,37 @@ Content-Type: application/json
     }
 %}
 
+### 2.4 Check-Status SIN token -> 401 Unauthorized
+GET {{baseUrl}}/auth/check-status
+Accept: application/json
+
+### 2.5 Check-Status con token invalido -> 401 Unauthorized
+GET {{baseUrl}}/auth/check-status
+Authorization: Bearer token.invalido.adulterado
+Accept: application/json
+
+### 2.6 Check-Status como DIRECTOR -> 200 OK (renueva director_token y devuelve email + rol vigentes)
+GET {{baseUrl}}/auth/check-status
+Authorization: Bearer {{director_token}}
+Accept: application/json
+
+> {%
+    if (response.status === 200 && response.body.token) {
+        client.global.set("director_token", response.body.token);
+    }
+%}
+
+### 2.7 Check-Status como ALUMNO_PADRE -> 200 OK (renueva familia_token y devuelve email + rol vigentes)
+GET {{baseUrl}}/auth/check-status
+Authorization: Bearer {{familia_token}}
+Accept: application/json
+
+> {%
+    if (response.status === 200 && response.body.token) {
+        client.global.set("familia_token", response.body.token);
+    }
+%}
+
 
 ### ==========================================
 ### 3. FASE 6 — RBAC EN USUARIOS (Jerarquía sin escalación)

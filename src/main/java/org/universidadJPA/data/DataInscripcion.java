@@ -9,7 +9,7 @@ import org.universidadJPA.entities.CicloLectivo;
 import org.universidadJPA.entities.Inscripcion;
 import org.universidadJPA.exceptions.ReglaNegocioException;
 
-import java.util.ArrayList;
+// import java.util.ArrayList; // Usado unicamente por updateFromList (codigo en desuso)
 import java.util.List;
 import java.util.Map;
 
@@ -28,8 +28,7 @@ public class DataInscripcion extends DataGenerico<Inscripcion> {
         if (cl == null || cl.getId() == null) {
             throw new IllegalArgumentException("El ciclo lectivo debe tener un ID valido.");
         }
-        EntityManager em = EntityManagerUtil.getEntityManager();
-        try {
+        try (EntityManager em = EntityManagerUtil.getEntityManager()) {
             String jpql = "SELECT i FROM Inscripcion i WHERE i.cicloLectivo.id = :cicloId AND i.activo = TRUE";
             TypedQuery<Inscripcion> query = em.createQuery(jpql, Inscripcion.class);
             query.setParameter("cicloId", cl.getId());
@@ -37,8 +36,6 @@ public class DataInscripcion extends DataGenerico<Inscripcion> {
             return query.getResultList();
         } catch (Exception e) {
             throw traducirErrorPersistencia(e, "Error al buscar las inscripciones por ciclo lectivo");
-        } finally {
-            em.close();
         }
     }
 
@@ -88,104 +85,104 @@ public class DataInscripcion extends DataGenerico<Inscripcion> {
         );
     }
 
-    /**
-     * Genera a partir de un listado de Inscripciones todas las que se incluyen en el listado.
+    /*
+     * Codigo en desuso: generarInscripcionesDesdeListado y updateFromList fueron reemplazados por
+     * migrarInscripcionesTransaccional(...) para ejecutar las altas del ciclo nuevo y las bajas del ciclo
+     * anterior dentro de una unica transaccion atomica (evitando estados inconsistentes ante un fallo intermedio).
+     *
+     * public List<Inscripcion> generarInscripcionesDesdeListado(List<Inscripcion> inscripcionesList) {
+     *     if (inscripcionesList == null || inscripcionesList.isEmpty()) {
+     *         throw new IllegalArgumentException("El listado de inscripciones no puede estar vacio.");
+     *     }
+     *
+     *     EntityManager em = EntityManagerUtil.getEntityManager();
+     *     int batchSize = 50;
+     *     try {
+     *         em.getTransaction().begin();
+     *         for (int i = 0; i < inscripcionesList.size(); i++) {
+     *             Inscripcion insc = inscripcionesList.get(i);
+     *             if (insc == null || insc.getAlumno() == null || insc.getAlumno().getId() == null) {
+     *                 throw new IllegalArgumentException("Cada inscripcion debe contener un alumno con DNI valido.");
+     *             }
+     *             if (insc.getCicloLectivo() == null || insc.getCicloLectivo().getId() == null) {
+     *                 throw new IllegalArgumentException("Cada inscripcion debe contener un ciclo lectivo con ID valido.");
+     *             }
+     *
+     *             em.persist(insc);
+     *
+     *             if (i > 0 && i % batchSize == 0) {
+     *                 em.flush();
+     *                 em.clear();
+     *             }
+     *         }
+     *
+     *         em.getTransaction().commit();
+     *         logger.info("TX COMMIT [GENERAR_INSCRIPCIONES] cantidad={}", inscripcionesList.size());
+     *         return inscripcionesList;
+     *
+     *     } catch (Exception e) {
+     *         if (em.getTransaction().isActive()) {
+     *             em.getTransaction().rollback();
+     *             logger.warn("TX ROLLBACK [GENERAR_INSCRIPCIONES] cantidad={} motivo={}",
+     *                     inscripcionesList.size(), e.getMessage());
+     *         }
+     *         if ("23505".equals(extraerSqlState(e))) {
+     *             throw new ReglaNegocioException(
+     *                     "Ya existen inscripciones generadas para alguno de los alumnos en ese ciclo lectivo.", e);
+     *         }
+     *         throw traducirErrorPersistencia(e, "Error al guardar el lote de inscripciones");
+     *     } finally {
+     *         if (em.isOpen()) {
+     *             em.close();
+     *         }
+     *     }
+     * }
+     *
+     * public List<Inscripcion> updateFromList(List<Inscripcion> inscripcionesModificar) {
+     *     if (inscripcionesModificar == null || inscripcionesModificar.isEmpty()) {
+     *         throw new IllegalArgumentException("El listado de inscripciones a actualizar no puede estar vacio.");
+     *     }
+     *
+     *     EntityManager em = EntityManagerUtil.getEntityManager();
+     *     int batchSize = 50;
+     *     try {
+     *         List<Inscripcion> inscModificadas = new ArrayList<>();
+     *         em.getTransaction().begin();
+     *         for (int i = 0; i < inscripcionesModificar.size(); i++) {
+     *             Inscripcion insc = inscripcionesModificar.get(i);
+     *             if (insc == null || insc.getAlumno() == null || insc.getAlumno().getId() == null) {
+     *                 throw new IllegalArgumentException("Cada inscripcion debe contener un alumno con DNI valido.");
+     *             }
+     *             if (insc.getCicloLectivo() == null || insc.getCicloLectivo().getId() == null) {
+     *                 throw new IllegalArgumentException("Cada inscripcion debe contener un ciclo lectivo con ID valido.");
+     *             }
+     *
+     *             Inscripcion inscModificada = em.merge(insc);
+     *             inscModificadas.add(inscModificada);
+     *
+     *             if (i > 0 && i % batchSize == 0) {
+     *                 em.flush();
+     *                 em.clear();
+     *             }
+     *         }
+     *
+     *         em.getTransaction().commit();
+     *         logger.info("TX COMMIT [UPDATE_INSCRIPCIONES] cantidad={}", inscModificadas.size());
+     *         return inscModificadas;
+     *     } catch (Exception e) {
+     *         if (em.getTransaction().isActive()) {
+     *             em.getTransaction().rollback();
+     *             logger.warn("TX ROLLBACK [UPDATE_INSCRIPCIONES] cantidad={} motivo={}",
+     *                     inscripcionesModificar.size(), e.getMessage());
+     *         }
+     *         throw traducirErrorPersistencia(e, "Error al actualizar el lote de inscripciones");
+     *     } finally {
+     *         if (em.isOpen()) {
+     *             em.close();
+     *         }
+     *     }
+     * }
      */
-    public List<Inscripcion> generarInscripcionesDesdeListado(List<Inscripcion> inscripcionesList) {
-        if (inscripcionesList == null || inscripcionesList.isEmpty()) {
-            throw new IllegalArgumentException("El listado de inscripciones no puede estar vacio.");
-        }
-
-        EntityManager em = EntityManagerUtil.getEntityManager();
-        int batchSize = 50;
-        try {
-            em.getTransaction().begin();
-            for (int i = 0; i < inscripcionesList.size(); i++) {
-                Inscripcion insc = inscripcionesList.get(i);
-                if (insc == null || insc.getAlumno() == null || insc.getAlumno().getId() == null) {
-                    throw new IllegalArgumentException("Cada inscripcion debe contener un alumno con DNI valido.");
-                }
-                if (insc.getCicloLectivo() == null || insc.getCicloLectivo().getId() == null) {
-                    throw new IllegalArgumentException("Cada inscripcion debe contener un ciclo lectivo con ID valido.");
-                }
-
-                em.persist(insc);
-
-                if (i > 0 && i % batchSize == 0) {
-                    em.flush();
-                    em.clear();
-                }
-            }
-
-            em.getTransaction().commit();
-            logger.info("TX COMMIT [GENERAR_INSCRIPCIONES] cantidad={}", inscripcionesList.size());
-            return inscripcionesList;
-
-        } catch (Exception e) {
-            if (em.getTransaction().isActive()) {
-                em.getTransaction().rollback();
-                logger.warn("TX ROLLBACK [GENERAR_INSCRIPCIONES] cantidad={} motivo={}",
-                        inscripcionesList.size(), e.getMessage());
-            }
-            if ("23505".equals(extraerSqlState(e))) {
-                throw new ReglaNegocioException(
-                        "Ya existen inscripciones generadas para alguno de los alumnos en ese ciclo lectivo.", e);
-            }
-            throw traducirErrorPersistencia(e, "Error al guardar el lote de inscripciones");
-        } finally {
-            if (em.isOpen()) {
-                em.close();
-            }
-        }
-    }
-
-    /**
-     * Recibe una lista de inscripciones con IDs existentes y aplica sus modificaciones en bloque.
-     */
-    public List<Inscripcion> updateFromList(List<Inscripcion> inscripcionesModificar) {
-        if (inscripcionesModificar == null || inscripcionesModificar.isEmpty()) {
-            throw new IllegalArgumentException("El listado de inscripciones a actualizar no puede estar vacio.");
-        }
-
-        EntityManager em = EntityManagerUtil.getEntityManager();
-        int batchSize = 50;
-        try {
-            List<Inscripcion> inscModificadas = new ArrayList<>();
-            em.getTransaction().begin();
-            for (int i = 0; i < inscripcionesModificar.size(); i++) {
-                Inscripcion insc = inscripcionesModificar.get(i);
-                if (insc == null || insc.getAlumno() == null || insc.getAlumno().getId() == null) {
-                    throw new IllegalArgumentException("Cada inscripcion debe contener un alumno con DNI valido.");
-                }
-                if (insc.getCicloLectivo() == null || insc.getCicloLectivo().getId() == null) {
-                    throw new IllegalArgumentException("Cada inscripcion debe contener un ciclo lectivo con ID valido.");
-                }
-
-                Inscripcion inscModificada = em.merge(insc);
-                inscModificadas.add(inscModificada);
-
-                if (i > 0 && i % batchSize == 0) {
-                    em.flush();
-                    em.clear();
-                }
-            }
-
-            em.getTransaction().commit();
-            logger.info("TX COMMIT [UPDATE_INSCRIPCIONES] cantidad={}", inscModificadas.size());
-            return inscModificadas;
-        } catch (Exception e) {
-            if (em.getTransaction().isActive()) {
-                em.getTransaction().rollback();
-                logger.warn("TX ROLLBACK [UPDATE_INSCRIPCIONES] cantidad={} motivo={}",
-                        inscripcionesModificar.size(), e.getMessage());
-            }
-            throw traducirErrorPersistencia(e, "Error al actualizar el lote de inscripciones");
-        } finally {
-            if (em.isOpen()) {
-                em.close();
-            }
-        }
-    }
 
     /**
      * Ejecuta en una unica transaccion las bajas del ciclo anterior y las altas en el ciclo nuevo.

@@ -63,7 +63,7 @@ public class AuthFilter implements Filter {
             Integer usuarioId = JwtUtil.extraerUsuarioId(jwt);
             String rolStr = JwtUtil.extraerRol(jwt);
 
-            if (usuarioId == null || rolStr == null || rolStr.isBlank()) {
+            if (rolStr == null || rolStr.isBlank()) {
                 escribirUnauthorized(req, resp, "Token invalido o incompleto");
                 return;
             }

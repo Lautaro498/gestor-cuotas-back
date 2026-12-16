@@ -145,10 +145,9 @@ public class CuotaController extends ControllerGenerico<Cuota, DataCuota>{
             throw new ReglaNegocioException("El ciclo lectivo no tiene inscripciones registradas");
         }
 
-        for (int i=0; i<inscripciones.size(); i++) {
+        for (Inscripcion insc : inscripciones) {
             //Para cada inscripcion genero las cuotas del intervalo dado
             for (int m = mesDesde; m<=mesHasta; m++) {
-                Inscripcion insc = inscripciones.get(i);
                 Cuota c = new Cuota();
                 c.setInscripcion(insc);
                 c.setImporteBase(importeBase);

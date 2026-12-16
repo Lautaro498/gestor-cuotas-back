@@ -18,7 +18,7 @@ import org.universidadJPA.util.JwtUtil;
 
 import java.io.IOException;
 
-@WebServlet("/api/auth/login")
+@WebServlet("/api/auth/*")
 public class AuthServlet extends HttpServlet {
 
     private static final Logger logger = LoggerFactory.getLogger(AuthServlet.class);
@@ -29,9 +29,45 @@ public class AuthServlet extends HttpServlet {
             .create();
 
     @Override
+    protected void doGet(HttpServletRequest req, HttpServletResponse resp) throws IOException {
+        resp.setContentType("application/json");
+        resp.setCharacterEncoding("UTF-8");
+
+        String pathInfo = req.getPathInfo();
+        if (!"/check-status".equals(pathInfo) && !"/check-status/".equals(pathInfo)) {
+            HttpErrorUtil.escribirError(resp, HttpServletResponse.SC_NOT_FOUND, "Ruta de autenticacion no encontrada.");
+            return;
+        }
+
+        try {
+            Integer usuarioId = (Integer) req.getAttribute("usuarioId");
+            Usuario filtro = new Usuario();
+            filtro.setId(usuarioId);
+
+            Usuario usuario = usuarioController.verificarUsuarioActivo(filtro);
+            String tokenRenovado = JwtUtil.generarToken(usuario);
+            LoginResponseDTO respuesta = new LoginResponseDTO(tokenRenovado, usuario.getEmail(), usuario.getRol());
+
+            logger.info("CHECK-STATUS OK usuarioId={} email={} rol={}",
+                    usuario.getId(), usuario.getEmail(), usuario.getRol());
+
+            resp.setStatus(HttpServletResponse.SC_OK);
+            resp.getWriter().print(gson.toJson(respuesta));
+        } catch (Exception e) {
+            HttpErrorUtil.manejarExcepcion(req, resp, e);
+        }
+    }
+
+    @Override
     protected void doPost(HttpServletRequest req, HttpServletResponse resp) throws IOException {
         resp.setContentType("application/json");
         resp.setCharacterEncoding("UTF-8");
+
+        String pathInfo = req.getPathInfo();
+        if (!"/login".equals(pathInfo) && !"/login/".equals(pathInfo)) {
+            HttpErrorUtil.escribirError(resp, HttpServletResponse.SC_NOT_FOUND, "Ruta de autenticacion no encontrada.");
+            return;
+        }
 
         String emailIntentado = "<desconocido>";
 

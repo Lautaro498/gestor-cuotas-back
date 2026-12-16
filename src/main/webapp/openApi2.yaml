@@ -1343,6 +1343,24 @@ paths:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
 
+  /api/auth/check-status:
+    get:
+      tags:
+        - Auth
+      summary: Verifica la sesion JWT contra la BD y renueva el token
+      description: >
+        Valida que el usuario identificado por el JWT siga existiendo y activo (activo = true) en PostgreSQL,
+        devuelve su email y rol vigentes y emite un nuevo token JWT con 8 horas de vigencia.
+      responses:
+        '200':
+          description: Sesion valida y token renovado
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LoginResponseDTO'
+        '401':
+          $ref: '#/components/responses/UnauthorizedError'
+
   /api/usuarios:
     get:
       tags:
@@ -1946,8 +1964,9 @@ components:
         inscripcion:
           $ref: '#/components/schemas/IdRef'
         becaAlumno:
-          $ref: '#/components/schemas/IdRef'
           nullable: true
+          allOf:
+            - $ref: '#/components/schemas/IdRef'
         mes:
           type: integer
           minimum: 1

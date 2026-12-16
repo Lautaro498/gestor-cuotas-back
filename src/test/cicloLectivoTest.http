@@ -39,7 +39,7 @@ Accept: application/json
 
 ### 4. Crear un nuevo ciclo lectivo
 # IMPORTANTE: "anioLectivo" y "curso" deben referenciar IDs existentes.
-# Nota: cantidadAlumnos es de solo lectura (@Formula en BD), no se envia en POST/PUT.
+# Nota: cantidadAlumnos es de solo lectura (Formula en BD), no se envia en POST/PUT.
 POST {{baseUrl}}/ciclos
 Authorization: Bearer {{director_token}}
 Content-Type: application/json

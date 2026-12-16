@@ -10,12 +10,18 @@ public class LoginDTO {
     @Expose
     private String password;
 
+    // Es seguro ignorar el warning de constructor sin uso: Gson lo invoca por reflexion al deserializar JSON.
     public LoginDTO() { }
 
-    public LoginDTO(String email, String password) {
-        this.email = email;
-        this.password = password;
-    }
+    /*
+     * Codigo en desuso: este DTO se utiliza unicamente como entrada HTTP y Gson lo instancia
+     * por reflexion usando el constructor vacio, sin instanciacion manual desde Java.
+     *
+     * public LoginDTO(String email, String password) {
+     *     this.email = email;
+     *     this.password = password;
+     * }
+     */
 
     public String getEmail() {
         return email;

@@ -7,8 +7,8 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.universidadJPA.controller.AlumnoController;
 import org.universidadJPA.controller.ControllerGenerico;
-import org.universidadJPA.data.DataAlumno;
 import org.universidadJPA.dto.PageRequest;
 import org.universidadJPA.dto.PaginaDTO;
 import org.universidadJPA.entities.Alumno;
@@ -27,7 +27,7 @@ import java.util.List;
 public abstract class ServletGenerico<T extends EntityInterface, C extends ControllerGenerico<T, ?>> extends HttpServlet {
 
     private static final Logger logger = LoggerFactory.getLogger(ServletGenerico.class);
-    private static final DataAlumno alumnoDao = new DataAlumno();
+    private static final AlumnoController alumnoController = new AlumnoController();
 
     protected C controller;
     protected Gson gson;
@@ -54,9 +54,14 @@ public abstract class ServletGenerico<T extends EntityInterface, C extends Contr
         return (Rol) req.getAttribute("rol");
     }
 
-    protected void escribirForbidden(HttpServletResponse resp, String mensaje) throws IOException {
-        escribirForbidden(null, resp, mensaje);
-    }
+    /*
+     * Codigo en desuso: reemplazado por la sobrecarga escribirForbidden(HttpServletRequest, HttpServletResponse, String)
+     * para poder registrar en el log de auditoria el metodo HTTP, la URI, el usuarioId y el rol autenticado.
+     *
+     * protected void escribirForbidden(HttpServletResponse resp, String mensaje) throws IOException {
+     *     escribirForbidden(null, resp, mensaje);
+     * }
+     */
 
     protected void escribirForbidden(HttpServletRequest req, HttpServletResponse resp, String mensaje) throws IOException {
         String limpio = (mensaje != null && !mensaje.isBlank()) ? mensaje : "Acceso denegado";
@@ -70,7 +75,6 @@ public abstract class ServletGenerico<T extends EntityInterface, C extends Contr
     }
 
     //TODO: Esta practico que se implemente asi, pero no representa como yo lo haría. Por costumbre hubiese definido un arreglo de roles.
-    // ¿TODO: Las llamadas al metodo están siempre invertidas?
 
     /**
      * Verifica el rol de la request ya autenticado. Si el rol esta entre los permitidos devuelve true, sino false.
@@ -80,6 +84,8 @@ public abstract class ServletGenerico<T extends EntityInterface, C extends Contr
      * @return boolean - True si esta autorizado, false caso contrario.
      * @throws IOException si falla la escritura de la respuesta 403
      */
+    // Nota: Es seguro ignorar el warning "always inverted": se mantiene el nombre positivo
+    // (requerirRoles devuelve true si esta autorizado) por claridad semantica en las guardas de seguridad.
     protected boolean requerirRoles(HttpServletRequest req, HttpServletResponse resp, Rol... permitidos) throws IOException {
         Rol rolActual = getRol(req);
         if (rolActual != null && permitidos != null) {
@@ -102,6 +108,8 @@ public abstract class ServletGenerico<T extends EntityInterface, C extends Contr
      * @return boolean
      * @throws IOException si falla la escritura de la respuesta 403
      */
+    // Nota: Es seguro ignorar el warning "always inverted": se mantiene el nombre positivo
+    // (verificarAccesoAAlumno devuelve true si el acceso es valido) por claridad semantica en los servlets.
     protected boolean verificarAccesoAAlumno(HttpServletRequest req, HttpServletResponse resp, Integer dni) throws IOException {
         Rol rolActual = getRol(req);
         if (rolActual == Rol.DIRECTOR || rolActual == Rol.SECRETARIO) {
@@ -114,7 +122,7 @@ public abstract class ServletGenerico<T extends EntityInterface, C extends Contr
                 alumnoFiltro.setDni(dni);
                 Usuario usuarioFiltro = new Usuario();
                 usuarioFiltro.setId(usuarioId);
-                if (alumnoDao.perteneceAUsuario(alumnoFiltro, usuarioFiltro)) {
+                if (alumnoController.perteneceAUsuario(alumnoFiltro, usuarioFiltro)) {
                     return true;
                 }
             }

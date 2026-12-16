@@ -53,8 +53,13 @@ public class Usuario implements EntityInterface{
         this.alumnos = alumnos;
     }
 
+    // Sincroniza ambos lados de la relacion bidireccional Usuario <-> Alumno.
+    // Es seguro ignorar el warning de metodo sin uso: forma parte de la API de dominio JPA.
     public void addAlumno(Alumno alumno) {
-        this.alumnos.add(alumno);
+        if (alumno != null) {
+            this.alumnos.add(alumno);
+            alumno.setUsuario(this);
+        }
     }
 
     @Override
@@ -102,8 +107,7 @@ public class Usuario implements EntityInterface{
     @Override
     public boolean equals(Object o) {
         if (this == o) return true;
-        if (!(o instanceof Usuario)) return false;
-        Usuario other = (Usuario) o;
+        if (!(o instanceof Usuario other)) return false;
         return Objects.equals(this.getEmail(), other.getEmail());
     }
 

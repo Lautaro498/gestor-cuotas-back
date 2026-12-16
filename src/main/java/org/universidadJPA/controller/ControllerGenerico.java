@@ -11,7 +11,10 @@ public class ControllerGenerico<T extends EntityInterface, D extends  DataGeneri
 
     // Protected permite que AlumnoControllerImpl use este mismo DAO
     protected DataGenerico<T> dao;
-    private static final int MAX_PAGE_SIZE = 100;
+    /*
+     * Codigo en desuso: el limite maximo de tamanio de pagina (100) se centralizo en PageRequest.MAX_SIZE.
+     * private static final int MAX_PAGE_SIZE = 100;
+     */
 
 
 

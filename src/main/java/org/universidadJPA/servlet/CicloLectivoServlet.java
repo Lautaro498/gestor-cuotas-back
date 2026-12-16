@@ -16,6 +16,7 @@ public class CicloLectivoServlet extends ServletGenerico<CicloLectivo, CicloLect
         );
     }
 
+    // Es seguro ignorar el warning de sobrescritura identica: se deja explicito para documentar la politica RBAC de este servlet.
     @Override
     protected Rol[] getRolesEscritura() {
         return new Rol[]{ Rol.DIRECTOR };

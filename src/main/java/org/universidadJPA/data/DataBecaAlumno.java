@@ -28,8 +28,7 @@ public class DataBecaAlumno extends DataGenerico<BecaAlumno> {
         if (a == null || a.getDni() == null || fecha == null) {
             throw new IllegalArgumentException("Debe indicar un alumno y una fecha validos.");
         }
-        EntityManager em = EntityManagerUtil.getEntityManager();
-        try {
+        try (EntityManager em = EntityManagerUtil.getEntityManager()) {
             String jpql = "SELECT ba FROM BecaAlumno ba " +
                     "WHERE ba.alumno.dni = :dni " +
                     "AND ba.fechaDesde <= :fecha " +
@@ -43,8 +42,6 @@ public class DataBecaAlumno extends DataGenerico<BecaAlumno> {
             return resultados.isEmpty() ? null : resultados.getFirst();
         } catch (Exception e) {
             throw traducirErrorPersistencia(e, "Error al buscar beca vigente para el alumno");
-        } finally {
-            em.close();
         }
     }
 

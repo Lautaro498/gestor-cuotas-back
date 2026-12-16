@@ -5,7 +5,7 @@ import at.favre.lib.crypto.bcrypt.BCrypt;
 public class PasswordUtil {
     private static final int COST = 12;
 
-    private PasswordUtil(){};
+    private PasswordUtil() {}
 
     public static String hash(String passwordPlano) {
         if (passwordPlano == null || passwordPlano.isBlank()) {

@@ -76,8 +76,7 @@ public class DataCuota extends DataGenerico<Cuota> {
             throw new IllegalArgumentException("El alumno debe contener un DNI valido.");
         }
 
-        EntityManager em = EntityManagerUtil.getEntityManager();
-        try {
+        try (EntityManager em = EntityManagerUtil.getEntityManager()) {
             String jpql = "SELECT c FROM Cuota c " +
                     "WHERE c.inscripcion.alumno.dni = :dni " +
                     "ORDER BY c.vencimiento ASC";
@@ -87,8 +86,6 @@ public class DataCuota extends DataGenerico<Cuota> {
                     .getResultList();
         } catch (Exception e) {
             throw traducirErrorPersistencia(e, "Error al listar cuotas por alumno");
-        } finally {
-            em.close();
         }
     }
 

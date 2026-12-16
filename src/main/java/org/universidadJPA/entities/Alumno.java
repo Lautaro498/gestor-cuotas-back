@@ -41,7 +41,7 @@ public class Alumno implements EntityInterface{
     private String email;
 
     @ManyToOne(fetch = FetchType.LAZY)
-    @JoinColumn(name = "usuario_id", nullable = true)
+    @JoinColumn(name = "usuario_id")
     private Usuario usuario;
 
 
@@ -105,10 +105,16 @@ public class Alumno implements EntityInterface{
         this.inscripciones = inscripciones;
     }
 
-    public void addInscripcion(Inscripcion insc){
-        this.inscripciones.add(insc);
+    // Sincroniza ambos lados de la relacion bidireccional Alumno <-> Inscripcion.
+    // Es seguro ignorar el warning de metodo sin uso: forma parte de la API de dominio JPA.
+    public void addInscripcion(Inscripcion insc) {
+        if (insc != null) {
+            this.inscripciones.add(insc);
+            insc.setAlumno(this);
+        }
     }
 
+    // Es seguro ignorar el warning de metodo sin uso: getter/setter estandar JavaBean/JPA de la coleccion @OneToMany.
     public Set<BecaAlumno> getBecasAsignadas() {
         return becasAsignadas;
     }
@@ -117,7 +123,14 @@ public class Alumno implements EntityInterface{
         this.becasAsignadas = becasAsignadas;
     }
 
-    public void addBecaAsignada(BecaAlumno b) {this.becasAsignadas.add(b);}
+    // Sincroniza ambos lados de la relacion bidireccional Alumno <-> BecaAlumno.
+    // Es seguro ignorar el warning de metodo sin uso: forma parte de la API de dominio JPA.
+    public void addBecaAsignada(BecaAlumno b) {
+        if (b != null) {
+            this.becasAsignadas.add(b);
+            b.setAlumno(this);
+        }
+    }
 
     public Integer getDni() {
         return dni;
@@ -183,10 +196,8 @@ public class Alumno implements EntityInterface{
         // 1. Verificación de identidad en memoria
         if (this == o) return true;
 
-        // 2. Uso de instanceof para tolerar los proxies de Hibernate
-        if (!(o instanceof Alumno)) return false;
-
-        Alumno al = (Alumno) o;
+        // 2. Uso de instanceof con pattern variable para tolerar los proxies de Hibernate
+        if (!(o instanceof Alumno al)) return false;
 
         // 3. Uso de getters en AMBOS lados y delegación a Objects.equals
         return Objects.equals(this.getDni(), al.getDni());

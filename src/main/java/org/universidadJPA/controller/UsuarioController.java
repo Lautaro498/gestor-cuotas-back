@@ -104,4 +104,17 @@ public class UsuarioController extends ControllerGenerico<Usuario, DataUsuario> 
 
         return usuarioEncontrado;
     }
+
+    public Usuario verificarUsuarioActivo(Usuario u) {
+        if (u == null || u.getId() == null) {
+            throw new AutenticacionException("Token invalido o incompleto");
+        }
+
+        Usuario usuarioEncontrado = dao.getById(u);
+        if (usuarioEncontrado == null || !usuarioEncontrado.isActivo()) {
+            throw new AutenticacionException("La cuenta no existe o se encuentra inactiva");
+        }
+
+        return usuarioEncontrado;
+    }
 }

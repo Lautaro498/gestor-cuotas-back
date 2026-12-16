@@ -25,8 +25,7 @@ public class DataAlumno extends DataGenerico<Alumno> {
         if (a == null || a.getApellido() == null || a.getApellido().isBlank()) {
             throw new IllegalArgumentException("Debe ingresar un apellido valido para filtrar.");
         }
-        EntityManager em = EntityManagerUtil.getEntityManager();
-        try {
+        try (EntityManager em = EntityManagerUtil.getEntityManager()) {
             String apellidoBuscado = a.getApellido().trim();
             String jpql = "SELECT a FROM Alumno a WHERE a.apellido LIKE :apellido";
             TypedQuery<Alumno> query = em.createQuery(jpql, Alumno.class);
@@ -35,8 +34,6 @@ public class DataAlumno extends DataGenerico<Alumno> {
             return query.getResultList();
         } catch (Exception e) {
             throw traducirErrorPersistencia(e, "Error al buscar alumnos por apellido");
-        } finally {
-            em.close();
         }
     }
 

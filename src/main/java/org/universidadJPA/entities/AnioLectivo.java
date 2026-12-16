@@ -54,6 +54,7 @@ public class AnioLectivo implements EntityInterface{
 		return fechaInicio;
 	}
 
+	// Es seguro ignorar el warning de metodo sin uso: setter estandar JavaBean/JPA de propiedad @Expose.
 	public void setFechaInicio(LocalDate fechaInicio) {
 		this.fechaInicio = fechaInicio;
 	}
@@ -62,6 +63,7 @@ public class AnioLectivo implements EntityInterface{
 		return fechaFin;
 	}
 
+	// Es seguro ignorar el warning de metodo sin uso: setter estandar JavaBean/JPA de propiedad @Expose.
 	public void setFechaFin(LocalDate fechaFin) {
 		this.fechaFin = fechaFin;
 	}

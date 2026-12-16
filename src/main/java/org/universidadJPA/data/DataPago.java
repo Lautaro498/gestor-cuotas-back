@@ -7,7 +7,7 @@ import org.universidadJPA.entities.Pago;
 import org.universidadJPA.exceptions.RecursoNoEncontradoException;
 import org.universidadJPA.exceptions.ReglaNegocioException;
 
-import java.math.BigDecimal;
+// import java.math.BigDecimal; // Usado unicamente por getTotalPagadoPorCuota (codigo en desuso)
 import java.util.List;
 
 public class DataPago extends DataGenerico<Pago> {
@@ -21,24 +21,27 @@ public class DataPago extends DataGenerico<Pago> {
         return "e.fecha DESC, e.id DESC";
     }
 
-    public BigDecimal getTotalPagadoPorCuota(Cuota cuota) {
-        if (cuota == null || cuota.getId() == null) {
-            throw new IllegalArgumentException("Debe indicar una cuota con ID valido.");
-        }
-        EntityManager em = EntityManagerUtil.getEntityManager();
-        try {
-            BigDecimal total = em.createQuery(
-                            "SELECT COALESCE(SUM(p.importe), 0) FROM Pago p WHERE p.cuota.id = :cuotaId",
-                            BigDecimal.class)
-                    .setParameter("cuotaId", cuota.getId())
-                    .getSingleResult();
-            return total != null ? total : BigDecimal.ZERO;
-        } catch (Exception e) {
-            throw traducirErrorPersistencia(e, "Error al calcular el total pagado de la cuota");
-        } finally {
-            em.close();
-        }
-    }
+    /*
+     * Codigo en desuso: el calculo del total pagado y saldo pendiente de una cuota se centralizo
+     * en los metodos de dominio de la entidad Cuota (Cuota.getTotalPagado() / Cuota.registrarNuevoPago())
+     * y en los DTOs de respuesta (PagosPorCuotaDTO / CuotaResponseDTO), evitando consultas duplicadas.
+     *
+     * public BigDecimal getTotalPagadoPorCuota(Cuota cuota) {
+     *     if (cuota == null || cuota.getId() == null) {
+     *         throw new IllegalArgumentException("Debe indicar una cuota con ID valido.");
+     *     }
+     *     try (EntityManager em = EntityManagerUtil.getEntityManager()) {
+     *         BigDecimal total = em.createQuery(
+     *                         "SELECT COALESCE(SUM(p.importe), 0) FROM Pago p WHERE p.cuota.id = :cuotaId",
+     *                         BigDecimal.class)
+     *                 .setParameter("cuotaId", cuota.getId())
+     *                 .getSingleResult();
+     *         return total != null ? total : BigDecimal.ZERO;
+     *     } catch (Exception e) {
+     *         throw traducirErrorPersistencia(e, "Error al calcular el total pagado de la cuota");
+     *     }
+     * }
+     */
 
     @Override
     public Pago add(Pago p) {
@@ -96,8 +99,7 @@ public class DataPago extends DataGenerico<Pago> {
         if (cuota == null || cuota.getId() == null) {
             throw new IllegalArgumentException("Debe indicar una cuota con ID valido.");
         }
-        EntityManager em = EntityManagerUtil.getEntityManager();
-        try {
+        try (EntityManager em = EntityManagerUtil.getEntityManager()) {
             return em.createQuery(
                             "SELECT p FROM Pago p WHERE p.cuota.id = :cuotaId ORDER BY p.fecha ASC",
                             Pago.class)
@@ -105,8 +107,6 @@ public class DataPago extends DataGenerico<Pago> {
                     .getResultList();
         } catch (Exception e) {
             throw traducirErrorPersistencia(e, "Error al listar pagos por cuota");
-        } finally {
-            em.close();
         }
     }
 }

@@ -15,8 +15,21 @@ import org.universidadJPA.exceptions.ReglaNegocioException;
 import java.sql.SQLException;
 import java.util.List;
 import java.util.Map;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 public class DataGenerico<T extends EntityInterface> {
+
+    private static final Pattern PATTERN_ENTIDAD_JPQL =
+            Pattern.compile("^[A-Z][a-zA-Z0-9_]*$");
+    private static final Pattern PATTERN_ORDER_BY_JPQL =
+            Pattern.compile("^e(\\.[a-zA-Z_][a-zA-Z0-9_]*)+(\\s+(?i:ASC|DESC))?(\\s*,\\s*e(\\.[a-zA-Z_][a-zA-Z0-9_]*)+(\\s+(?i:ASC|DESC))?)*$");
+    private static final Pattern PATTERN_WHERE_CARACTERES_SEGUROS =
+            Pattern.compile("^[a-zA-Z0-9_.:,=<>!()\\s]+$");
+    private static final Pattern PATTERN_PALABRAS_PROHIBIDAS_JPQL =
+            Pattern.compile("\\b(SELECT|INSERT|UPDATE|DELETE|DROP|UNION|EXEC|ALTER|CREATE)\\b", Pattern.CASE_INSENSITIVE);
+    private static final Pattern PATTERN_PARAMETRO_NOMBRADO =
+            Pattern.compile(":([a-zA-Z_][a-zA-Z0-9_]*)");
 
     protected final Logger logger = LoggerFactory.getLogger(getClass());
 
@@ -94,15 +107,12 @@ public class DataGenerico<T extends EntityInterface> {
 
     // 2. READ ALL - Devuelve todos los registros de la tabla
     public List<T> getAll() {
-        EntityManager em = EntityManagerUtil.getEntityManager();
-        try {
+        try (EntityManager em = EntityManagerUtil.getEntityManager()) {
             // Construye el JPQL dinamicamente: "SELECT e FROM Alumno e"
             String jpql = "SELECT e FROM " + claseEntidad.getSimpleName() + " e";
             return em.createQuery(jpql, claseEntidad).getResultList();
         } catch (Exception e) {
             throw traducirErrorPersistencia(e, "Error al listar todos los registros de " + claseEntidad.getSimpleName());
-        } finally {
-            em.close();
         }
     }
 
@@ -111,13 +121,10 @@ public class DataGenerico<T extends EntityInterface> {
         if (entidad == null || entidad.getId() == null) {
             throw new IllegalArgumentException("Debe indicar un ID valido para realizar la busqueda.");
         }
-        EntityManager em = EntityManagerUtil.getEntityManager();
-        try {
+        try (EntityManager em = EntityManagerUtil.getEntityManager()) {
             return em.find(claseEntidad, entidad.getId());
         } catch (Exception e) {
             throw traducirErrorPersistencia(e, "Error al obtener " + claseEntidad.getSimpleName() + " por ID");
-        } finally {
-            em.close();
         }
     }
 
@@ -188,6 +195,45 @@ public class DataGenerico<T extends EntityInterface> {
         return "e.id ASC";
     }
 
+    private static String validarEntidadJpql(String entidad) {
+        if (entidad == null || !PATTERN_ENTIDAD_JPQL.matcher(entidad).matches()) {
+            throw new IllegalArgumentException("Nombre de entidad JPQL invalido.");
+        }
+        return entidad;
+    }
+
+    private static String validarWhereJpql(String whereJpql, Map<String, Object> params) {
+        if (whereJpql == null || whereJpql.isBlank()) {
+            return "";
+        }
+        String limpio = whereJpql.trim();
+        // Permite unicamente expresiones JPQL seguras sin comillas, punto y coma ni comentarios,
+        // forzando que todo valor dinamico viaje obligatoriamente mediante parametros nombrados (:param).
+        if (!PATTERN_WHERE_CARACTERES_SEGUROS.matcher(limpio).matches()
+                || PATTERN_PALABRAS_PROHIBIDAS_JPQL.matcher(limpio).find()) {
+            throw new IllegalArgumentException("Clausula WHERE JPQL no permitida.");
+        }
+        Matcher matcher = PATTERN_PARAMETRO_NOMBRADO.matcher(limpio);
+        while (matcher.find()) {
+            String nombreParam = matcher.group(1);
+            if (params == null || !params.containsKey(nombreParam)) {
+                throw new IllegalArgumentException("Falta el parametro JPQL obligatorio: " + nombreParam);
+            }
+        }
+        return " WHERE " + limpio;
+    }
+
+    private static String validarOrderByJpql(String orderByJpql) {
+        if (orderByJpql == null || orderByJpql.isBlank()) {
+            throw new IllegalArgumentException("La clausula ORDER BY JPQL no puede estar vacia.");
+        }
+        String limpio = orderByJpql.trim();
+        if (!PATTERN_ORDER_BY_JPQL.matcher(limpio).matches()) {
+            throw new IllegalArgumentException("Clausula ORDER BY JPQL no permitida.");
+        }
+        return limpio;
+    }
+
     /**
      * Ejecuta una consulta JPQL paginada sobre la entidad administrada por el DAO.
      * Realiza primero un conteo total ({@code COUNT}) con los mismos filtros para calcular
@@ -195,8 +241,9 @@ public class DataGenerico<T extends EntityInterface> {
      * solicitada aplicando {@code OFFSET} y {@code LIMIT} en base de datos.
      *
      * <p><b>Convencion obligatoria:</b> Tanto {@code whereJpql} como {@code orderByJpql}
-     * deben referenciar a la entidad raiz utilizando el alias {@code e}
-     * (ej. {@code "e.activo = TRUE"}, {@code "e.apellido ASC"}).</p>
+     * deben ser fragmentos internos del DAO (nunca entrada directa del usuario) y referenciar
+     * a la entidad raiz utilizando el alias {@code e} (ej. {@code "e.activo = TRUE"}, {@code "e.apellido ASC"}).
+     * Todos los valores de usuario deben pasarse exclusivamente mediante {@code params}.</p>
      *
      * @param whereJpql   Condicion JPQL sin la palabra clave {@code WHERE} (puede ser {@code null}
      *                    o vacia para consultar sin filtros).
@@ -217,14 +264,17 @@ public class DataGenerico<T extends EntityInterface> {
         if (paginacion == null) {
             throw new IllegalArgumentException("Debe indicar los parametros de paginacion.");
         }
-        EntityManager em = EntityManagerUtil.getEntityManager();
-        try {
-            String entidad = claseEntidad.getSimpleName();
-            String where = (whereJpql != null && !whereJpql.isBlank()) ? " WHERE " + whereJpql : "";
-            String order = (orderByJpql != null && !orderByJpql.isBlank()) ? orderByJpql : getDefaultOrderBy();
+        String entidad = validarEntidadJpql(claseEntidad.getSimpleName());
+        String where = validarWhereJpql(whereJpql, params);
+        String order = validarOrderByJpql(
+                (orderByJpql != null && !orderByJpql.isBlank()) ? orderByJpql : getDefaultOrderBy()
+        );
 
+        try (EntityManager em = EntityManagerUtil.getEntityManager()) {
             // 1. COUNT con los mismos filtros
-            // Nota: el warning del IDE ("Cannot resolve symbol 'e'") se debe a que el nombre de la entidad se concatena dinamicamente en JPQL generico; en ejecucion es valido (la alternativa sin concatenacion seria CriteriaBuilder).
+            // Nota: es seguro ignorar los warnings del IDE sobre JPQL dinamico/SQL inseguro porque entidad,
+            // where y order pasan por validacion estricta por lista blanca (sin literales, comillas ni comentarios)
+            // y todos los valores de usuario se bindean exclusivamente mediante setParameter().
             //noinspection JpaQlInspection
             TypedQuery<Long> countQuery = em.createQuery(
                     "SELECT COUNT(e) FROM " + entidad + " e" + where,
@@ -257,8 +307,6 @@ public class DataGenerico<T extends EntityInterface> {
             return new PaginaDTO<>(items, paginacion.getPage(), paginacion.getSize(), total);
         } catch (Exception e) {
             throw traducirErrorPersistencia(e, "Error al consultar paginado en " + claseEntidad.getSimpleName());
-        } finally {
-            em.close();
         }
     }
 
