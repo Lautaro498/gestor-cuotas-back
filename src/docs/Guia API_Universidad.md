@@ -9,7 +9,8 @@ Este documento describe el contrato completo de la API backend (**UniversidadJPA
 * **Base URL (desarrollo local):** `http://localhost:8080/universidad`
 * **Content-Type:** Todas las peticiones con cuerpo deben enviar `Content-Type: application/json` (UTF-8).
 * **Formato de fechas (`LocalDate`):** Usar siempre strings ISO **`"YYYY-MM-DD"`** (ejemplo: `"2026-11-25"`). El backend siempre responde en este formato.
-* **Omisión de campos `null` en respuestas:** Gson omite del JSON cualquier atributo cuyo valor sea `null` (por ejemplo `fechaHasta` en una beca sin vencimiento, `becaAlumnoId` en una cuota sin beca, `pagos` en una cuota sin pagos realizados o `cantidadAlumnos` inmediatamente tras un `POST`). Por eso en TypeScript esos campos se tipan como opcionales (`?`).
+* **Formato unificado de nombres en DTOs:** Todos los DTOs que incluyen `nombreAlumno` (`CuotaResponse`, `PagoResponse`, `InscripcionResponse`, `BecaAlumnoResponse`) utilizan siempre el formato **`"Apellido, Nombre"`** (ejemplo: `"Perez, Juan"`).
+* **Omisión de campos `null` en respuestas:** Gson omite del JSON cualquier atributo cuyo valor sea `null` (por ejemplo `fechaHasta` en una beca sin vencimiento, `becaAlumnoId`/`becaTipo` en una cuota sin beca, `pagos` en una cuota sin pagos realizados, `motivoBaja` en inscripciones activas, `usuarioId`/`usuarioEmail` si el alumno no tiene usuario vinculado o si consulta `ALUMNO_PADRE`, o `inscripcionActual`/`becaVigente` en `/detalle` si no existen). Por eso en TypeScript esos campos se tipan como opcionales (`?`).
 * **Autenticación JWT (obligatoria en `/api/*`):** Todos los endpoints bajo `/api/*` (salvo `POST /api/auth/login` y las peticiones `OPTIONS` de CORS) exigen el encabezado `Authorization: Bearer <token>` validado por `AuthFilter`. Ver detalle completo, interceptor Angular y matriz de permisos en la **Sección 4**.
 * **Formato de errores y códigos HTTP estrictos:** El backend traduce todas las excepciones de negocio, validación, seguridad y base de datos de forma centralizada (`HttpErrorUtil`) sin exponer detalles técnicos crudos en el mensaje principal:
   * **`400 Bad Request`:** Validaciones de entrada, JSON mal formado, fechas inválidas o parámetros numéricos incorrectos.
@@ -46,12 +47,12 @@ Este documento describe el contrato completo de la API backend (**UniversidadJPA
   * Sin embargo, el **contrato de entrada de `POST` y `PUT` genéricos** sigue esperando objetos referencia (`{ "id": 1 }` o `{ "dni": 42150321 }`). En Angular **no** se debe enviar directamente el objeto recibido de un `GET` hacia un `PUT`, sino mapearlo a su interfaz `*UpdateRequest`.
   * En los endpoints de negocio con DTO propio (`/api/cuotas/generar`, `/api/inscripciones/migracion`), la entrada usa IDs planos.
 * **Paginación opcional (retrocompatible):**
-  * Todos los `GET` de colección —incluidos los filtros `?apellido`, `?cicloId` y `?alumnoDni`— admiten los query params opcionales `page` (base 1, por defecto `1`) y `size` (por defecto `20`, máximo `100`).
+  * Todos los `GET` de colección —incluidos los filtros combinables (`?q`, `?apellido`, `?cicloId`, `?alumnoDni`, `?mes`, `?estado`, `?formaPago`, `?fechaDesde`, `?fechaHasta`, `?anio`, `?activo`)— admiten los query params opcionales `page` (base 1, por defecto `1`) y `size` (por defecto `20`, máximo `100`).
   * **Sin `page` ni `size`:** se devuelve el formato clásico (`T[]`, o `InscripcionesPorCicloDTO` cuando se filtra por `cicloId`).
   * **Con `page` y/o `size`:** se devuelve `PaginaDTO<T>` (`data`, `page`, `size`, `totalElements`, `totalPages`). En `GET /api/inscripciones?cicloId={id}&page=...` se devuelve `InscripcionesPorCicloPaginadoDTO` (`cicloLectivo` + `inscripciones: PaginaDTO<InscripcionItemDTO>`).
   * **Excepción:** `GET /api/pagos?cuotaId={id}` devuelve siempre `PagosPorCuotaDTO` sin paginación.
-  * **Errores de validación:** `page < 1`, `size < 1`, `size > 100` o valores no enteros devuelven `400 Bad Request` (`ErrorResponse`).
-  * **Ordenamiento determinístico por defecto:** `Alumno` (`apellido, nombre, dni ASC`), `Inscripcion` general / `?alumnoDni` (`fechaInscripcion, id DESC`), `Inscripcion?cicloId` (`alumno.apellido, alumno.nombre, id ASC`), `BecaAlumno` (`fechaDesde, id DESC`), `Cuota` general (`anioLectivo.anio, mes, id DESC`), `Cuota?alumnoDni` (`vencimiento, id ASC`), `Pago` (`fecha, id DESC`), resto (`id ASC`).
+  * **Errores de validación:** `page < 1`, `size < 1`, `size > 100`, enteros/booleanos/fechas ISO inválidos, `mes` fuera de `1..12`, `estado` desconocido o `fechaDesde > fechaHasta` devuelven `400 Bad Request` (`ErrorResponse`).
+  * **Ordenamiento determinístico por defecto:** `Alumno` (`apellido, nombre, dni ASC`), `Inscripcion` general / `?alumnoDni` / `?anio` / `?activo` (`fechaInscripcion, id DESC`), `Inscripcion?cicloId` (`alumno.apellido, alumno.nombre, id ASC`), `BecaAlumno` (`fechaDesde, id DESC`), `Cuota` general (`anioLectivo.anio, mes, id DESC`), `Cuota?alumnoDni` (`vencimiento, id ASC`), `Pago` (`fecha, id DESC`), resto (`id ASC`).
 
 ---
 
@@ -94,6 +95,31 @@ export interface Alumno {
   direccion?: string;
   telefono?: string;
   email?: string;
+}
+
+// Respuesta de GET /api/alumnos/{dni} y campo alumno en GET /api/alumnos/{dni}/detalle
+export interface AlumnoResponse extends Alumno {
+  usuarioId?: number;    // Solo para DIRECTOR/SECRETARIO si tiene usuario vinculado
+  usuarioEmail?: string; // Solo para DIRECTOR/SECRETARIO si tiene usuario vinculado (nunca passwordHash)
+}
+
+export interface InscripcionActualDTO {
+  inscripcionId: number;
+  cicloLectivoId: number;
+  anioLectivo: number;
+  nivel: number;
+  division: number;
+  salon?: number;
+  preceptor?: string;
+  fechaInscripcion: string; // "YYYY-MM-DD"
+  activo: boolean;
+}
+
+export interface AlumnoDetalleResponse {
+  alumno: AlumnoResponse;
+  inscripcionActual?: InscripcionActualDTO; // Omitido si no tiene inscripcion activa
+  becaVigente?: BecaAlumnoResponse;         // Omitido si no tiene beca vigente hoy
+  cuotas: CuotaResponse[];                  // Ordenadas por vencimiento ASC, id ASC (con sus pagos)
 }
 
 // --- Años Lectivos ---
@@ -151,16 +177,24 @@ export interface InscripcionUpdateRequest {
   id: number;
   alumno: AlumnoRef;
   cicloLectivo: IdRef;
-  fechaInscripcion?: string; // "YYYY-MM-DD"
+  fechaInscripcion?: string;   // "YYYY-MM-DD"
   activo?: boolean;
+  motivoBaja?: string | null;  // Opcional (max 255 chars). Si activo == true, el backend limpia motivoBaja = null
 }
 
 export interface InscripcionResponse {
   id: number;
   alumnoDni: number;
+  nombreAlumno?: string;       // "Apellido, Nombre"
   cicloLectivoId: number;
-  fechaInscripcion: string; // "YYYY-MM-DD"
+  anio?: number;
+  nivel?: number;
+  division?: number;
+  salon?: number;
+  preceptor?: string;
+  fechaInscripcion: string;    // "YYYY-MM-DD"
   activo: boolean;
+  motivoBaja?: string;         // Omitido si es null
 }
 
 export interface InscripcionItemDTO {
@@ -216,6 +250,7 @@ export interface BecaAlumnoUpdateRequest extends BecaAlumnoRequest {
 export interface BecaAlumnoResponse {
   id: number;
   alumnoDni: number;
+  nombreAlumno?: string; // "Apellido, Nombre"
   becaId: number;
   becaTipo?: string;
   becaDescuento?: number;
@@ -244,6 +279,11 @@ export interface PagoRequest {
 export interface PagoResponse {
   id: number;
   cuotaId: number;
+  alumnoDni?: number;
+  nombreAlumno?: string;        // "Apellido, Nombre"
+  codigoPago?: string;          // Omitido si la cuota no posee codigoPago
+  mes?: number;
+  anio?: number;
   fecha: string;
   formaPago: string;
   importe: number;
@@ -278,13 +318,19 @@ export interface CuotaUpdateRequest {
   pagoCompleto?: boolean;
 }
 
+export type EstadoCuota = 'PAGADA' | 'PENDIENTE' | 'VENCIDA' | 'PARCIAL';
+
 export interface CuotaResponse {
   id: number;
   inscripcionId: number;
   alumnoDni?: number;
-  nombreAlumno?: string;
+  nombreAlumno?: string;       // "Apellido, Nombre"
   cicloLectivoId?: number;
+  anio?: number;
+  nivel?: number;
+  division?: number;
   becaAlumnoId?: number;       // Omitido si la cuota no tiene beca aplicada
+  becaTipo?: string;           // Omitido si la cuota no tiene beca aplicada
   mes: number;
   importeBase: number;
   porcentajeDescuento: number;
@@ -349,13 +395,79 @@ export interface VincularUsuarioAlumnoRequest {
 
 | Método | Ruta | Body / Query | Respuesta | Notas |
 | :--- | :--- | :--- | :--- | :--- |
-| `GET` | `/api/alumnos` | Query opcional: `?apellido=Fer&page=1&size=20` | `200` `Alumno[]` \| `PaginaDTO<Alumno>` | Sin query devuelve todos; con `apellido` filtra parcialmente (case-insensitive en modo paginado). Con `page`/`size` pagina ordenado por `apellido, nombre, dni ASC`. |
-| `GET` | `/api/alumnos/{dni}` | — | `200` `Alumno` / `404` | Busca por DNI. |
+| `GET` | `/api/alumnos` | Query opcional: `?q=4012&apellido=Fer&page=1&size=20` | `200` `Alumno[]` \| `PaginaDTO<Alumno>` | `?q=` busca parcialmente (case-insensitive) por `apellido`, `nombre` o `dni`. `?apellido=` se mantiene retrocompatible. Nunca incluye `Usuario` en listados masivos. |
+| `GET` | `/api/alumnos/{dni}` | — | `200` `AlumnoResponse` / `403` / `404` | Busca por DNI. Para `DIRECTOR` y `SECRETARIO`, incluye `usuarioId` y `usuarioEmail` si está vinculado (omite si `null`, nunca expone `passwordHash`). |
+| `GET` | `/api/alumnos/{dni}/detalle` | — | `200` `AlumnoDetalleResponse` / `403` / `404` | **Legajo consolidado** (reemplaza 5 llamadas): devuelve `alumno` (con vínculo familiar para `DIRECTOR`/`SECRETARIO`), `inscripcionActual`, `becaVigente` a hoy y `cuotas` ordenadas por `vencimiento ASC, id ASC` con sus `pagos`. |
 | `GET` | `/api/alumnos/mis-alumnos` | — | `200` `Alumno[]` / `401` | Devuelve los alumnos vinculados al usuario autenticado (`usuarioId` inyectado por `AuthFilter`). |
 | `POST` | `/api/alumnos` | `Alumno` | `201` `Alumno` | Valida DNI único. |
 | `PUT` | `/api/alumnos` | `Alumno` | `200` `Alumno` | Actualiza por DNI (preserva vínculo de usuario). |
 | `PUT` | `/api/alumnos/{dni}/usuario` | `VincularUsuarioAlumnoRequest` | `200` `Alumno` | Vincula (`{ "usuarioId": 5 }`) o desvincula (`{ "usuarioId": null }`) una cuenta al alumno. |
 | `DELETE` | `/api/alumnos` | `{ "dni": number }` | `200` `MensajeResponse` | Enviar DNI en el body. |
+
+#### Ejemplo de respuesta `GET /api/alumnos/{dni}/detalle` (`200 OK`)
+```json
+{
+  "alumno": {
+    "dni": 40111222,
+    "nombre": "Lucas",
+    "apellido": "Gomez",
+    "fechaNacimiento": "2008-05-10",
+    "direccion": "Av. Pellegrini 1200",
+    "telefono": "341-5551234",
+    "email": "lucas@test.edu",
+    "usuarioId": 7,
+    "usuarioEmail": "familia.gomez@test.edu"
+  },
+  "inscripcionActual": {
+    "inscripcionId": 12,
+    "cicloLectivoId": 2,
+    "anioLectivo": 2026,
+    "nivel": 2,
+    "division": 1,
+    "salon": 202,
+    "preceptor": "Carlos Mendoza",
+    "fechaInscripcion": "2026-02-15",
+    "activo": true
+  },
+  "becaVigente": {
+    "id": 4,
+    "alumnoDni": 40111222,
+    "nombreAlumno": "Gomez, Lucas",
+    "becaId": 1,
+    "becaTipo": "Merito Academico",
+    "becaDescuento": 25.00,
+    "fechaDesde": "2026-03-01",
+    "fechaHasta": "2026-12-31"
+  },
+  "cuotas": [
+    {
+      "id": 101,
+      "inscripcionId": 12,
+      "alumnoDni": 40111222,
+      "nombreAlumno": "Gomez, Lucas",
+      "cicloLectivoId": 2,
+      "anio": 2026,
+      "nivel": 2,
+      "division": 1,
+      "becaAlumnoId": 4,
+      "becaTipo": "Merito Academico",
+      "mes": 3,
+      "importeBase": 40000.00,
+      "porcentajeDescuento": 25.00,
+      "montoDescuento": 10000.00,
+      "importe": 30000.00,
+      "totalPagado": 30000.00,
+      "saldoPendiente": 0.00,
+      "vencimiento": "2026-03-25",
+      "codigoPago": "40111222-3-2026",
+      "pagoCompleto": true,
+      "pagos": [
+        { "id": 50, "fecha": "2026-03-10", "formaPago": "TRANSFERENCIA", "importe": 30000.00 }
+      ]
+    }
+  ]
+}
+```
 
 ---
 
@@ -399,20 +511,20 @@ export interface VincularUsuarioAlumnoRequest {
 
 | Método | Ruta | Body / Query | Respuesta | Notas |
 | :--- | :--- | :--- | :--- | :--- |
-| `GET` | `/api/inscripciones` | Query opcional: `?page=1&size=20` | `200` `InscripcionResponse[]` \| `PaginaDTO<InscripcionResponse>` | Lista todas las inscripciones en formato plano (`alumnoDni`, `cicloLectivoId`); paginado por `fechaInscripcion DESC, id DESC`. |
+| `GET` | `/api/inscripciones` | Query opcional combinable: `?anio=2026&activo=true&page=1&size=20` | `200` `InscripcionResponse[]` \| `PaginaDTO<InscripcionResponse>` | Plano enriquecido (`nombreAlumno`, `anio`, `nivel`, `division`, `salon`, `preceptor`, `motivoBaja`). `anio` (entero) y `activo` (`true`/`false`) son combinables y validan `400` si son inválidos. Paginado por `fechaInscripcion DESC, id DESC`. |
 | `GET` | `/api/inscripciones?cicloId={id}` | Query `cicloId`, opcional `?page=1&size=20` | `200` `InscripcionesPorCicloDTO` \| `InscripcionesPorCicloPaginadoDTO` | Devuelve `cicloLectivo` (`CicloLectivoResponse`) + alumnos inscriptos activos (paginado por `alumno.apellido, alumno.nombre, id ASC`). |
-| `GET` | `/api/inscripciones?alumnoDni={dni}` | Query `alumnoDni`, opcional `?page=1&size=20` | `200` `InscripcionResponse[]` \| `PaginaDTO<InscripcionResponse>` | Inscripciones (activas e históricas) de un alumno ordenadas por `fechaInscripcion DESC, id DESC`. |
+| `GET` | `/api/inscripciones?alumnoDni={dni}` | Query `alumnoDni`, opcional `?anio=&activo=&page=1&size=20` | `200` `InscripcionResponse[]` \| `PaginaDTO<InscripcionResponse>` | Inscripciones (activas e históricas) de un alumno (con Anti-IDOR para `ALUMNO_PADRE`), ordenadas por `fechaInscripcion DESC, id DESC`. |
 | `GET` | `/api/inscripciones/{id}` | — | `200` `InscripcionResponse` / `404` | Obtiene por ID. |
-| `POST` | `/api/inscripciones` | `InscripcionRequest` | `201` `InscripcionResponse` | Asigna `activo = true` y `fechaInscripcion = hoy`. |
+| `POST` | `/api/inscripciones` | `InscripcionRequest` | `201` `InscripcionResponse` | Asigna `activo = true`, `motivoBaja = null` y `fechaInscripcion = hoy`. |
 | `POST` | `/api/inscripciones/migracion` | `MigrarCicloLectivoDTO` | `201` `InscripcionResponse[]` | **Migración masiva transaccional** (ver detalle abajo). |
-| `PUT` | `/api/inscripciones` | `InscripcionUpdateRequest` | `200` `InscripcionResponse` | Útil para dar de baja (`activo: false`). |
+| `PUT` | `/api/inscripciones` | `InscripcionUpdateRequest` | `200` `InscripcionResponse` | Acepta `motivoBaja` opcional (máx. 255 caracteres) para bajas (`activo: false`). Si `activo == true`, limpia automáticamente `motivoBaja = null`. |
 | `DELETE` | `/api/inscripciones` | `{ "id": number }` | `200` `MensajeResponse` | Enviar ID en el body. |
 
 #### Reglas de `POST /api/inscripciones/migracion`
 * `cicloAnteriorId` y `cicloNuevoId` deben existir y ser distintos.
 * El ciclo anterior debe haber finalizado (`anioLectivo.fechaFin <= hoy`).
 * Todos los DNIs en `alumnosDniPasaron` deben tener inscripción `activo = true` en `cicloAnteriorId`.
-* En una única transacción: da de baja (`activo = false`) las inscripciones de esos alumnos en el ciclo anterior y crea las nuevas (`activo = true`, `fechaInscripcion = hoy`) en el ciclo nuevo.
+* En una única transacción: da de baja (`activo = false`) las inscripciones de esos alumnos en el ciclo anterior registrando automáticamente `motivoBaja = "Promovido por migración al ciclo {anio} {nivel}° {division}ª"` y crea las nuevas (`activo = true`, `fechaInscripcion = hoy`) en el ciclo nuevo.
 
 ---
 
@@ -425,7 +537,7 @@ export interface VincularUsuarioAlumnoRequest {
 | `POST` | `/api/becas` | `BecaRequest` | `201` `Beca` | `descuento` debe estar en `(0, 100]`. |
 | `PUT` | `/api/becas` | `Beca` | `200` `Beca` | Actualiza beca. |
 | `DELETE` | `/api/becas` | `{ "id": number }` | `200` `MensajeResponse` | Enviar ID en el body. |
-| `GET` | `/api/becaalumno` | Query opcional: `?page=1&size=20` | `200` `BecaAlumnoResponse[]` \| `PaginaDTO<BecaAlumnoResponse>` | Plano: incluye `alumnoDni`, `becaId`, `becaTipo` y `becaDescuento` (paginado por `fechaDesde DESC, id DESC`). |
+| `GET` | `/api/becaalumno` | Query opcional: `?page=1&size=20` | `200` `BecaAlumnoResponse[]` \| `PaginaDTO<BecaAlumnoResponse>` | Plano: incluye `alumnoDni`, `nombreAlumno` (`"Apellido, Nombre"`), `becaId`, `becaTipo` y `becaDescuento` (paginado por `fechaDesde DESC, id DESC`). |
 | `GET` | `/api/becaalumno?alumnoDni={dni}` | Query `alumnoDni`, opcional `?page=1&size=20` | `200` `BecaAlumnoResponse[]` \| `PaginaDTO<BecaAlumnoResponse>` | Becas asignadas a un alumno ordenadas por `fechaDesde DESC, id DESC`. |
 | `GET` | `/api/becaalumno/{id}` | — | `200` `BecaAlumnoResponse` / `404` | Obtiene por ID. |
 | `POST` | `/api/becaalumno` | `BecaAlumnoRequest` | `201` `BecaAlumnoResponse` | Impide superposición de becas activas en el rango de fechas. |
@@ -438,13 +550,20 @@ export interface VincularUsuarioAlumnoRequest {
 
 | Método | Ruta | Body / Query | Respuesta | Notas |
 | :--- | :--- | :--- | :--- | :--- |
-| `GET` | `/api/cuotas` | Query opcional: `?page=1&size=20` | `200` `CuotaResponse[]` \| `PaginaDTO<CuotaResponse>` | Lista completa de cuotas con métricas calculadas (`montoDescuento`, `totalPagado`, `saldoPendiente`) y arreglo `pagos` si existen (paginado por `anioLectivo.anio DESC, mes DESC, id DESC`). |
-| `GET` | `/api/cuotas?alumnoDni={dni}` | Query `alumnoDni`, opcional `?page=1&size=20` | `200` `CuotaResponse[]` \| `PaginaDTO<CuotaResponse>` | Cuotas de un alumno ordenadas por `vencimiento ASC, id ASC`. |
+| `GET` | `/api/cuotas` | Query opcional combinable: `?cicloId=1&mes=3&estado=VENCIDA&page=1&size=20` | `200` `CuotaResponse[]` \| `PaginaDTO<CuotaResponse>` | Lista cuotas enriquecidas (`anio`, `nivel`, `division`, `becaTipo`, `nombreAlumno`, métricas y `pagos`). Filtros combinables: `cicloId`, `mes` (`1..12`), `estado` (`PAGADA` \| `PENDIENTE` \| `VENCIDA` \| `PARCIAL`). Paginación server-side en 2 pasos ordenada por `anioLectivo.anio DESC, mes DESC, id DESC`. |
+| `GET` | `/api/cuotas?alumnoDni={dni}` | Query `alumnoDni`, combinable con `?cicloId=&mes=&estado=&page=1&size=20` | `200` `CuotaResponse[]` \| `PaginaDTO<CuotaResponse>` | Cuotas de un alumno (con Anti-IDOR para `ALUMNO_PADRE`), ordenadas por `vencimiento ASC, id ASC`. |
 | `GET` | `/api/cuotas/{id}` | — | `200` `CuotaResponse` / `404` | Obtiene por ID. |
 | `POST` | `/api/cuotas` | `CuotaRequest` | `201` `CuotaResponse` | Calcula automáticamente beca vigente e importe final. |
 | `POST` | `/api/cuotas/generar` | `GenerarCuotasDTO` | `201` `CuotaResponse[]` | **Generación masiva transaccional** (unificada con `CuotaResponse`, ver detalle abajo). |
-| `PUT` | `/api/cuotas` | `CuotaUpdateRequest` | `200` `CuotaResponse` | Actualiza cuota. |
+| `PUT` | `/api/cuotas` | `CuotaUpdateRequest` | `200` `CuotaResponse` | Actualiza cuota preservando pagos existentes. |
 | `DELETE` | `/api/cuotas` | `{ "id": number }` | `200` `MensajeResponse` | Enviar ID en el body. |
+
+#### Reglas del filtro `estado` en `GET /api/cuotas`
+* `PAGADA`: `pagoCompleto = true`.
+* `PARCIAL`: `pagoCompleto = false` y la suma de pagos imputados es mayor a `0`.
+* `VENCIDA`: `pagoCompleto = false` y `vencimiento < hoy`.
+* `PENDIENTE`: `pagoCompleto = false` y `vencimiento >= hoy`.
+* Cualquier otro valor de `estado` o `mes` fuera de `1..12` devuelve `400 Bad Request`.
 
 #### Reglas de `POST /api/cuotas/generar`
 * Valida `1 <= mesDesde <= mesHasta <= 12` y que el rango no exceda `fechaInicio..fechaFin` del `AnioLectivo`.
@@ -459,10 +578,10 @@ export interface VincularUsuarioAlumnoRequest {
 
 | Método | Ruta | Body / Query | Respuesta | Notas |
 | :--- | :--- | :--- | :--- | :--- |
-| `GET` | `/api/pagos` | Query opcional: `?page=1&size=20` | `200` `PagoResponse[]` \| `PaginaDTO<PagoResponse>` | Lista todos los pagos en formato plano (`cuotaId`, `cuotaPagoCompleto`, `cuotaSaldoPendiente`); paginado por `fecha DESC, id DESC`. |
-| `GET` | `/api/pagos?cuotaId={id}` | Query `cuotaId` | `200` `PagosPorCuotaDTO` | Pagos de una cuota ordenados por fecha ascendente (sin paginación). |
+| `GET` | `/api/pagos` | Query opcional combinable: `?formaPago=TRANSFERENCIA&fechaDesde=2026-01-01&fechaHasta=2026-12-31&page=1&size=20` | `200` `PagoResponse[]` \| `PaginaDTO<PagoResponse>` | Plano enriquecido (`alumnoDni`, `nombreAlumno`, `codigoPago`, `mes`, `anio`, `cuotaPagoCompleto`, `cuotaSaldoPendiente`). `formaPago` es case-insensitive; `fechaDesde`/`fechaHasta` validan ISO `YYYY-MM-DD` y `fechaDesde <= fechaHasta` (`400` si inválido). Paginado por `fecha DESC, id DESC`. |
+| `GET` | `/api/pagos?cuotaId={id}` | Query `cuotaId` | `200` `PagosPorCuotaDTO` | Pagos de una cuota ordenados por fecha ascendente (sin paginación, con Anti-IDOR para `ALUMNO_PADRE`). |
 | `GET` | `/api/pagos/{id}` | — | `200` `PagoResponse` / `404` | Obtiene por ID. |
-| `POST` | `/api/pagos` | `PagoRequest` | `201` `PagoResponse` | Valida saldo pendiente; devuelve `cuotaPagoCompleto` y `cuotaSaldoPendiente` actualizados en el acto. |
+| `POST` | `/api/pagos` | `PagoRequest` | `201` `PagoResponse` | Valida saldo pendiente; devuelve `PagoResponse` enriquecido con `cuotaPagoCompleto` y `cuotaSaldoPendiente` actualizados. |
 
 ---
 
@@ -523,14 +642,14 @@ export const authInterceptor: HttpInterceptorFn = (req, next) => {
 | `POST /api/auth/login` | Público | Público | Público |
 | **Catálogos** (`/api/cursos`, `/api/anioslectivos`, `/api/ciclos`, `/api/becas`) | `GET`, `POST`, `PUT`, `DELETE` | Solo `GET` | Solo `GET` |
 | **Usuarios** (`/api/usuarios`, `/api/usuarios/{id}`) | `GET`, `POST`, `PUT`, `DELETE` (todos los roles) | `GET` (todos); `POST`/`PUT`/`DELETE` **solo sobre `ALUMNO_PADRE`** (sin escalar rol) | Denegado (`403`) |
-| **Alumnos** (`GET /api/alumnos`, `?apellido`, `POST`, `PUT`, `DELETE`, `PUT /{dni}/usuario`) | Permitido | Permitido | Denegado (`403`) |
+| **Alumnos** (`GET /api/alumnos`, `?q`, `?apellido`, `POST`, `PUT`, `DELETE`, `PUT /{dni}/usuario`) | Permitido | Permitido | Denegado (`403`) |
 | `GET /api/alumnos/mis-alumnos` | Permitido (propios) | Permitido (propios) | Permitido (**sus hijos vinculados**) |
-| `GET /api/alumnos/{dni}` | Permitido | Permitido | Solo si el `dni` le pertenece (**Anti-IDOR**) |
-| **Inscripciones** (`GET` global, `?cicloId`, `POST`, `POST /migracion`, `PUT`, `DELETE`) | Permitido | Permitido | Denegado (`403`) |
-| `GET /api/inscripciones?alumnoDni={dni}` y `GET /api/inscripciones/{id}` | Permitido | Permitido | Solo si el alumno le pertenece (**Anti-IDOR**) |
+| `GET /api/alumnos/{dni}` y `GET /api/alumnos/{dni}/detalle` | Permitido (con `usuarioId`/`usuarioEmail`) | Permitido (con `usuarioId`/`usuarioEmail`) | Solo si el `dni` le pertenece (**Anti-IDOR**, sin `usuarioId`/`usuarioEmail`) |
+| **Inscripciones** (`GET` global, `?cicloId`, `?anio`, `?activo`, `POST`, `POST /migracion`, `PUT`, `DELETE`) | Permitido | Permitido | Denegado (`403`) |
+| `GET /api/inscripciones?alumnoDni={dni}` (con `?anio`/`?activo` opcionales) y `GET /api/inscripciones/{id}` | Permitido | Permitido | Solo si el alumno le pertenece (**Anti-IDOR**) |
 | **BecaAlumno** (`GET` global, `POST`, `PUT`, `DELETE`) | Permitido | Permitido | Denegado (`403`) |
 | `GET /api/becaalumno?alumnoDni={dni}` y `GET /api/becaalumno/{id}` | Permitido | Permitido | Solo si el alumno le pertenece (**Anti-IDOR**) |
-| **Cuotas** (`GET` global, `POST`, `POST /generar`, `PUT`, `DELETE`) | Permitido | Permitido | Denegado (`403`) |
-| `GET /api/cuotas?alumnoDni={dni}` y `GET /api/cuotas/{id}` | Permitido | Permitido | Solo si el alumno le pertenece (**Anti-IDOR**) |
-| **Pagos** (`GET` global, `POST`; `PUT`/`DELETE` bloqueados por inmutabilidad) | Permitido | Permitido | Denegado (`403`) |
+| **Cuotas** (`GET` global, `?cicloId`, `?mes`, `?estado`, `POST`, `POST /generar`, `PUT`, `DELETE`) | Permitido | Permitido | Denegado (`403`) |
+| `GET /api/cuotas?alumnoDni={dni}` (con `?cicloId`/`?mes`/`?estado` opcionales) y `GET /api/cuotas/{id}` | Permitido | Permitido | Solo si el alumno le pertenece (**Anti-IDOR**) |
+| **Pagos** (`GET` global, `?formaPago`, `?fechaDesde`, `?fechaHasta`, `POST`; `PUT`/`DELETE` bloqueados) | Permitido | Permitido | Denegado (`403`) |
 | `GET /api/pagos?cuotaId={id}` y `GET /api/pagos/{id}` | Permitido | Permitido | Solo si la cuota pertenece a un hijo vinculado (**Anti-IDOR**) |

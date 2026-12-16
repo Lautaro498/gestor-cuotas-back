@@ -259,3 +259,13 @@ Accept: application/json
 GET {{baseUrl}}/cuotas?page=1&size=10
 Authorization: Bearer {{director_token}}
 Accept: application/json
+
+### 4.9 Filtrar cuotas combinables (cicloId + mes + estado + paginacion)
+GET {{baseUrl}}/cuotas?cicloId=1&mes=7&estado=PENDIENTE&page=1&size=10
+Authorization: Bearer {{director_token}}
+Accept: application/json
+
+### 4.10 Filtrar pagos combinables (formaPago case-insensitive + rango de fechas + paginacion)
+GET {{baseUrl}}/pagos?formaPago=transferencia&fechaDesde=2026-01-01&fechaHasta=2026-12-31&page=1&size=10
+Authorization: Bearer {{director_token}}
+Accept: application/json

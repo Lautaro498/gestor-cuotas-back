@@ -2,15 +2,32 @@ package org.universidadJPA.data;
 
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.LockModeType;
+import jakarta.persistence.TypedQuery;
+import org.universidadJPA.dto.PageRequest;
+import org.universidadJPA.dto.PaginaDTO;
 import org.universidadJPA.entities.Cuota;
 import org.universidadJPA.entities.Pago;
 import org.universidadJPA.exceptions.RecursoNoEncontradoException;
 import org.universidadJPA.exceptions.ReglaNegocioException;
 
-// import java.math.BigDecimal; // Usado unicamente por getTotalPagadoPorCuota (codigo en desuso)
+import java.time.LocalDate;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 
 public class DataPago extends DataGenerico<Pago> {
+
+    private static final String SELECT_HYDRATED =
+            "SELECT DISTINCT p FROM Pago p " +
+            "JOIN FETCH p.cuota c " +
+            "JOIN FETCH c.inscripcion i " +
+            "JOIN FETCH i.alumno a " +
+            "JOIN FETCH i.cicloLectivo cl " +
+            "JOIN FETCH cl.anioLectivo al " +
+            "LEFT JOIN FETCH c.pagos cp";
+
+    private static final String ORDER_DEFAULT = "p.fecha DESC, p.id DESC";
 
     public DataPago() {
         super(Pago.class);
@@ -21,27 +38,33 @@ public class DataPago extends DataGenerico<Pago> {
         return "e.fecha DESC, e.id DESC";
     }
 
-    /*
-     * Codigo en desuso: el calculo del total pagado y saldo pendiente de una cuota se centralizo
-     * en los metodos de dominio de la entidad Cuota (Cuota.getTotalPagado() / Cuota.registrarNuevoPago())
-     * y en los DTOs de respuesta (PagosPorCuotaDTO / CuotaResponseDTO), evitando consultas duplicadas.
-     *
-     * public BigDecimal getTotalPagadoPorCuota(Cuota cuota) {
-     *     if (cuota == null || cuota.getId() == null) {
-     *         throw new IllegalArgumentException("Debe indicar una cuota con ID valido.");
-     *     }
-     *     try (EntityManager em = EntityManagerUtil.getEntityManager()) {
-     *         BigDecimal total = em.createQuery(
-     *                         "SELECT COALESCE(SUM(p.importe), 0) FROM Pago p WHERE p.cuota.id = :cuotaId",
-     *                         BigDecimal.class)
-     *                 .setParameter("cuotaId", cuota.getId())
-     *                 .getSingleResult();
-     *         return total != null ? total : BigDecimal.ZERO;
-     *     } catch (Exception e) {
-     *         throw traducirErrorPersistencia(e, "Error al calcular el total pagado de la cuota");
-     *     }
-     * }
-     */
+    @Override
+    public List<Pago> getAll() {
+        return buscar(null, null, null);
+    }
+
+    @Override
+    public PaginaDTO<Pago> getAllPaginado(PageRequest paginacion) {
+        return buscarPaginado(null, null, null, paginacion);
+    }
+
+    @Override
+    public Pago getById(Pago entidad) {
+        if (entidad == null || entidad.getId() == null) {
+            throw new IllegalArgumentException("Debe indicar un ID valido para realizar la busqueda.");
+        }
+        try (EntityManager em = EntityManagerUtil.getEntityManager()) {
+            List<Pago> resultados = em.createQuery(
+                            SELECT_HYDRATED + " WHERE p.id = :id",
+                            Pago.class
+                    )
+                    .setParameter("id", entidad.getId())
+                    .getResultList();
+            return resultados.isEmpty() ? null : resultados.getFirst();
+        } catch (Exception e) {
+            throw traducirErrorPersistencia(e, "Error al obtener Pago por ID");
+        }
+    }
 
     @Override
     public Pago add(Pago p) {
@@ -65,6 +88,17 @@ public class DataPago extends DataGenerico<Pago> {
 
             // persist() rellena el ID real en 'p'; Dirty Checking actualiza cuota.pagoCompleto
             em.persist(p);
+
+            // Garantiza hidratacion de relaciones necesarias para PagoResponseDTO antes de cerrar em
+            if (cuota.getInscripcion() != null) {
+                if (cuota.getInscripcion().getAlumno() != null) {
+                    cuota.getInscripcion().getAlumno().getApellido();
+                }
+                if (cuota.getInscripcion().getCicloLectivo() != null
+                        && cuota.getInscripcion().getCicloLectivo().getAnioLectivo() != null) {
+                    cuota.getInscripcion().getCicloLectivo().getAnioLectivo().getAnio();
+                }
+            }
 
             em.getTransaction().commit();
             logger.info("TX COMMIT [PAGO] pagoId={} cuotaId={} importe={} pagoCompleto={}",
@@ -95,13 +129,122 @@ public class DataPago extends DataGenerico<Pago> {
         throw new ReglaNegocioException("No es posible eliminar un pago registrado.");
     }
 
+    public List<Pago> buscar(String formaPago, LocalDate fechaDesde, LocalDate fechaHasta) {
+        List<String> condiciones = new ArrayList<>();
+        Map<String, Object> params = new LinkedHashMap<>();
+        construirFiltros(formaPago, fechaDesde, fechaHasta, condiciones, params);
+
+        String where = condiciones.isEmpty() ? "" : " WHERE " + String.join(" AND ", condiciones);
+        try (EntityManager em = EntityManagerUtil.getEntityManager()) {
+            TypedQuery<Pago> query = em.createQuery(
+                    SELECT_HYDRATED + where + " ORDER BY " + ORDER_DEFAULT,
+                    Pago.class
+            );
+            params.forEach(query::setParameter);
+            return query.getResultList();
+        } catch (Exception e) {
+            throw traducirErrorPersistencia(e, "Error al listar pagos");
+        }
+    }
+
+    /**
+     * Paginacion server-side en 2 pasos para evitar paginacion en memoria de Hibernate
+     * al hidratar c.pagos (necesario para calcular cuotaSaldoPendiente en PagoResponseDTO).
+     */
+    public PaginaDTO<Pago> buscarPaginado(
+            String formaPago,
+            LocalDate fechaDesde,
+            LocalDate fechaHasta,
+            PageRequest paginacion
+    ) {
+        if (paginacion == null) {
+            throw new IllegalArgumentException("Debe indicar los parametros de paginacion.");
+        }
+
+        List<String> condiciones = new ArrayList<>();
+        Map<String, Object> params = new LinkedHashMap<>();
+        construirFiltros(formaPago, fechaDesde, fechaHasta, condiciones, params);
+
+        String where = condiciones.isEmpty() ? "" : " WHERE " + String.join(" AND ", condiciones);
+        try (EntityManager em = EntityManagerUtil.getEntityManager()) {
+            TypedQuery<Long> countQuery = em.createQuery(
+                    "SELECT COUNT(p) FROM Pago p" + where,
+                    Long.class
+            );
+            params.forEach(countQuery::setParameter);
+            Long total = countQuery.getSingleResult();
+            if (total == null || total == 0) {
+                return new PaginaDTO<>(List.of(), paginacion.getPage(), paginacion.getSize(), 0);
+            }
+
+            TypedQuery<Integer> idsQuery = em.createQuery(
+                    "SELECT p.id FROM Pago p" + where + " ORDER BY " + ORDER_DEFAULT,
+                    Integer.class
+            );
+            params.forEach(idsQuery::setParameter);
+            List<Integer> ids = idsQuery
+                    .setFirstResult(paginacion.getOffset())
+                    .setMaxResults(paginacion.getSize())
+                    .getResultList();
+
+            if (ids.isEmpty()) {
+                return new PaginaDTO<>(List.of(), paginacion.getPage(), paginacion.getSize(), total);
+            }
+
+            List<Pago> pagosHidratados = em.createQuery(
+                            SELECT_HYDRATED + " WHERE p.id IN :ids",
+                            Pago.class
+                    )
+                    .setParameter("ids", ids)
+                    .getResultList();
+
+            Map<Integer, Pago> porId = new LinkedHashMap<>();
+            for (Pago pago : pagosHidratados) {
+                porId.put(pago.getId(), pago);
+            }
+
+            List<Pago> ordenados = new ArrayList<>(ids.size());
+            for (Integer id : ids) {
+                Pago p = porId.get(id);
+                if (p != null) {
+                    ordenados.add(p);
+                }
+            }
+
+            return new PaginaDTO<>(ordenados, paginacion.getPage(), paginacion.getSize(), total);
+        } catch (Exception e) {
+            throw traducirErrorPersistencia(e, "Error al listar pagos paginados");
+        }
+    }
+
+    private void construirFiltros(
+            String formaPago,
+            LocalDate fechaDesde,
+            LocalDate fechaHasta,
+            List<String> condiciones,
+            Map<String, Object> params
+    ) {
+        if (formaPago != null && !formaPago.isBlank()) {
+            condiciones.add("LOWER(p.formaPago) = LOWER(:formaPago)");
+            params.put("formaPago", formaPago.trim());
+        }
+        if (fechaDesde != null) {
+            condiciones.add("p.fecha >= :fechaDesde");
+            params.put("fechaDesde", fechaDesde);
+        }
+        if (fechaHasta != null) {
+            condiciones.add("p.fecha <= :fechaHasta");
+            params.put("fechaHasta", fechaHasta);
+        }
+    }
+
     public List<Pago> getByCuota(Cuota cuota) {
         if (cuota == null || cuota.getId() == null) {
             throw new IllegalArgumentException("Debe indicar una cuota con ID valido.");
         }
         try (EntityManager em = EntityManagerUtil.getEntityManager()) {
             return em.createQuery(
-                            "SELECT p FROM Pago p WHERE p.cuota.id = :cuotaId ORDER BY p.fecha ASC",
+                            "SELECT p FROM Pago p WHERE p.cuota.id = :cuotaId ORDER BY p.fecha ASC, p.id ASC",
                             Pago.class)
                     .setParameter("cuotaId", cuota.getId())
                     .getResultList();

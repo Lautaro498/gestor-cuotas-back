@@ -4,21 +4,21 @@ import jakarta.servlet.annotation.WebServlet;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import org.universidadJPA.controller.AlumnoController;
+import org.universidadJPA.dto.AlumnoDetalleResponseDTO;
+import org.universidadJPA.dto.AlumnoResponseDTO;
 import org.universidadJPA.dto.PageRequest;
 import org.universidadJPA.dto.PaginaDTO;
 import org.universidadJPA.dto.VincularUsuarioAlumnoDTO;
 import org.universidadJPA.entities.Alumno;
 import org.universidadJPA.entities.Rol;
 import org.universidadJPA.entities.Usuario;
+import org.universidadJPA.exceptions.RecursoNoEncontradoException;
 import org.universidadJPA.util.HttpErrorUtil;
 
 import java.io.IOException;
 import java.util.List;
 
-
-//Acepta parametros: apellido
-
-// Mapeamos la ruta que atrapa a este Servlet
+// Acepta parametros: q, apellido, page, size
 @WebServlet("/api/alumnos/*")
 public class AlumnoServlet extends ServletGenerico<Alumno, AlumnoController> {
 
@@ -41,17 +41,21 @@ public class AlumnoServlet extends ServletGenerico<Alumno, AlumnoController> {
         return (entidad != null) ? entidad.getDni() : null;
     }
 
+    private boolean puedeVerVinculoUsuario(HttpServletRequest req) {
+        Rol rol = getRol(req);
+        return rol == Rol.DIRECTOR || rol == Rol.SECRETARIO;
+    }
+
     // ==========================================
-    // GET: ALL / ONE / Filter / mis-alumnos
+    // GET: mis-alumnos / {dni}/detalle / {dni} / Filter (q, apellido) / ALL
     // ==========================================
     @Override
     protected void doGet(HttpServletRequest req, HttpServletResponse resp) throws IOException {
 
         String pathInfo = req.getPathInfo();
-        String apellido = req.getParameter("apellido");
 
         // ESCENARIO 0: GET /api/alumnos/mis-alumnos (usa usuarioId del request autenticado)
-        if ("/mis-alumnos".equals(pathInfo)) {
+        if ("/mis-alumnos".equals(pathInfo) || "/mis-alumnos/".equals(pathInfo)) {
             resp.setContentType("application/json");
             resp.setCharacterEncoding("UTF-8");
 
@@ -74,44 +78,111 @@ public class AlumnoServlet extends ServletGenerico<Alumno, AlumnoController> {
             return;
         }
 
-        try {
-            // ESCENARIO 1: GET BY APELLIDO (/api/alumnos?apellido=pepito[&page=1&size=20])
-            if ((pathInfo == null || "/".equals(pathInfo)) && apellido != null && !apellido.trim().isEmpty()) {
+        // ESCENARIO 1: GET /api/alumnos/{dni}/detalle (Legajo consolidado)
+        if (pathInfo != null && (pathInfo.endsWith("/detalle") || pathInfo.endsWith("/detalle/"))) {
+            resp.setContentType("application/json");
+            resp.setCharacterEncoding("UTF-8");
+
+            try {
+                String normalizado = pathInfo.endsWith("/")
+                        ? pathInfo.substring(0, pathInfo.length() - 1)
+                        : pathInfo;
+                String[] partes = normalizado.split("/");
+                if (partes.length != 3 || !"detalle".equals(partes[2])) {
+                    throw new IllegalArgumentException("Ruta invalida. Use GET /api/alumnos/{dni}/detalle");
+                }
+
+                int dni = Integer.parseInt(partes[1]);
+
+                // Anti-IDOR antes de consultar existencia para evitar enumeracion de DNIs por ALUMNO_PADRE
+                if (!verificarAccesoAAlumno(req, resp, dni)) {
+                    return;
+                }
+
+                Alumno alumnoFiltro = new Alumno();
+                alumnoFiltro.setDni(dni);
+
+                AlumnoDetalleResponseDTO detalle = controller.getDetalleLegajo(alumnoFiltro, puedeVerVinculoUsuario(req));
+
+                resp.setStatus(HttpServletResponse.SC_OK);
+                resp.getWriter().print(gson.toJson(detalle));
+            } catch (Exception e) {
+                HttpErrorUtil.manejarExcepcion(req, resp, e);
+            }
+            return;
+        }
+
+        // ESCENARIO 2: GET /api/alumnos (con filtros opcionales ?q= y/o ?apellido=, compatibles con ?page=&size=)
+        if (pathInfo == null || "/".equals(pathInfo)) {
+            String q = req.getParameter("q");
+            String apellido = req.getParameter("apellido");
+            boolean tieneQ = q != null && !q.isBlank();
+            boolean tieneApellido = apellido != null && !apellido.isBlank();
+
+            if (tieneQ || tieneApellido) {
                 if (!requerirRoles(req, resp, getRolesLecturaGlobal())) {
-                    //Si no esta autorizado para listar todos los alumnos por apellido retorna.
                     return;
                 }
 
                 resp.setContentType("application/json");
                 resp.setCharacterEncoding("UTF-8");
 
-                Alumno alumnoFiltro = new Alumno();
-                alumnoFiltro.setApellido(apellido);
-
-                PageRequest paginacion = extraerPaginacion(req);
-                if (paginacion != null) {
-                    PaginaDTO<?> pagina = controller.getByApellidoPaginado(alumnoFiltro, paginacion)
-                            .map(this::toResponse);
-                    resp.setStatus(HttpServletResponse.SC_OK);
-                    resp.getWriter().print(gson.toJson(pagina));
-                } else {
-                    List<Alumno> alumnosEncontrados = controller.getByApellido(alumnoFiltro);
-                    resp.setStatus(HttpServletResponse.SC_OK);
-                    resp.getWriter().print(gson.toJson(toResponseList(alumnosEncontrados)));
+                try {
+                    PageRequest paginacion = extraerPaginacion(req);
+                    if (paginacion != null) {
+                        PaginaDTO<?> pagina = controller.buscarPaginado(q, apellido, paginacion)
+                                .map(this::toResponse);
+                        resp.setStatus(HttpServletResponse.SC_OK);
+                        resp.getWriter().print(gson.toJson(pagina));
+                    } else {
+                        List<Alumno> alumnosEncontrados = controller.buscar(q, apellido);
+                        resp.setStatus(HttpServletResponse.SC_OK);
+                        resp.getWriter().print(gson.toJson(toResponseList(alumnosEncontrados)));
+                    }
+                } catch (Exception e) {
+                    HttpErrorUtil.manejarExcepcion(req, resp, e);
                 }
-
                 return;
             }
 
-        } catch (Exception e) {
-            HttpErrorUtil.manejarExcepcion(req, resp, e);
+            // Sin filtros de texto -> GET ALL estandar (DIRECTOR/SECRETARIO, sin objeto Usuario)
+            super.doGet(req, resp);
             return;
         }
 
-        // ESCENARIOS 2 y 3: GET ALL (DIRECTOR/SECRETARIO) y GET ONE (Anti-IDOR)
-        // Genericamente solo autoriza a los definidos como globales. En este caso director/secretario.
-        // Ya el Alumno_Padre debería haber resuelto su consulta.
-        super.doGet(req, resp);
+        // ESCENARIO 3: GET /api/alumnos/{dni} (con usuarioId y usuarioEmail opcionales para DIRECTOR/SECRETARIO)
+        resp.setContentType("application/json");
+        resp.setCharacterEncoding("UTF-8");
+
+        try {
+            String normalizado = pathInfo.endsWith("/")
+                    ? pathInfo.substring(0, pathInfo.length() - 1)
+                    : pathInfo;
+            String idString = normalizado.substring(1);
+            if (idString.contains("/")) {
+                throw new IllegalArgumentException("Ruta invalida. Use GET /api/alumnos/{dni} o GET /api/alumnos/{dni}/detalle");
+            }
+
+            int dni = Integer.parseInt(idString);
+
+            if (!verificarAccesoAAlumno(req, resp, dni)) {
+                return;
+            }
+
+            Alumno alumnoFiltro = new Alumno();
+            alumnoFiltro.setDni(dni);
+
+            Alumno encontrado = controller.findOneConUsuario(alumnoFiltro);
+            if (encontrado == null) {
+                throw new RecursoNoEncontradoException("Registro no encontrado");
+            }
+
+            AlumnoResponseDTO respuesta = new AlumnoResponseDTO(encontrado, puedeVerVinculoUsuario(req));
+            resp.setStatus(HttpServletResponse.SC_OK);
+            resp.getWriter().print(gson.toJson(respuesta));
+        } catch (Exception e) {
+            HttpErrorUtil.manejarExcepcion(req, resp, e);
+        }
     }
 
     // ==========================================

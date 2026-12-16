@@ -5,6 +5,8 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import org.universidadJPA.controller.CuotaController;
 import org.universidadJPA.controller.PagoController;
+import org.universidadJPA.dto.PageRequest;
+import org.universidadJPA.dto.PaginaDTO;
 import org.universidadJPA.dto.PagoItemDTO;
 import org.universidadJPA.dto.PagoResponseDTO;
 import org.universidadJPA.dto.PagosPorCuotaDTO;
@@ -13,6 +15,7 @@ import org.universidadJPA.exceptions.RecursoNoEncontradoException;
 import org.universidadJPA.util.HttpErrorUtil;
 
 import java.io.IOException;
+import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -54,53 +57,88 @@ public class PagoServlet extends ServletGenerico<Pago, PagoController> {
 
     @Override
     protected void doGet(HttpServletRequest req, HttpServletResponse resp) throws IOException {
-        String paramCuotaId = req.getParameter("cuotaId");
+        String pathInfo = req.getPathInfo();
 
-        // Caso puntual: GET /api/pagos?cuotaId=1
-        // Busca los Pagos de una cuota puntual validando propiedad Anti-IDOR
-        if (paramCuotaId != null) {
+        if (pathInfo == null || "/".equals(pathInfo)) {
+            String paramCuotaId = req.getParameter("cuotaId");
+
+            // Caso puntual intacto: GET /api/pagos?cuotaId=1 -> PagosPorCuotaDTO sin paginacion (con Anti-IDOR)
+            if (paramCuotaId != null) {
+                resp.setContentType("application/json");
+                resp.setCharacterEncoding("UTF-8");
+                try {
+                    int cuotaId = Integer.parseInt(paramCuotaId.trim());
+
+                    Cuota cFiltro = new Cuota();
+                    cFiltro.setId(cuotaId);
+
+                    Cuota cuotaEncontrada = cuotaController.findOne(cFiltro);
+                    if (cuotaEncontrada == null) {
+                        throw new RecursoNoEncontradoException("Cuota no encontrada");
+                    }
+
+                    Integer dniAlumno = (cuotaEncontrada.getInscripcion() != null
+                            && cuotaEncontrada.getInscripcion().getAlumno() != null)
+                            ? cuotaEncontrada.getInscripcion().getAlumno().getDni()
+                            : null;
+
+                    // Anti-IDOR: ALUMNO_PADRE solo puede ver pagos de cuotas de sus hijos
+                    if (!verificarAccesoAAlumno(req, resp, dniAlumno)) {
+                        return;
+                    }
+
+                    List<Pago> pagos = controller.getPagosByCuota(cFiltro);
+
+                    List<PagoItemDTO> pagosDto = new ArrayList<>();
+                    for (Pago pago : pagos) {
+                        pagosDto.add(new PagoItemDTO(pago));
+                    }
+
+                    PagosPorCuotaDTO respuesta = new PagosPorCuotaDTO(cuotaId, pagosDto);
+                    resp.setStatus(HttpServletResponse.SC_OK);
+                    resp.getWriter().print(gson.toJson(respuesta));
+
+                } catch (Exception e) {
+                    HttpErrorUtil.manejarExcepcion(req, resp, e);
+                }
+                return;
+            }
+
+            // Consulta global (DIRECTOR / SECRETARIO) con filtros combinables: formaPago, fechaDesde, fechaHasta y page/size
+            if (!requerirRoles(req, resp, getRolesLecturaGlobal())) {
+                return;
+            }
+
             resp.setContentType("application/json");
             resp.setCharacterEncoding("UTF-8");
+
             try {
-                int cuotaId = Integer.parseInt(paramCuotaId.trim());
-
-                Cuota cFiltro = new Cuota();
-                cFiltro.setId(cuotaId);
-
-                Cuota cuotaEncontrada = cuotaController.findOne(cFiltro);
-                if (cuotaEncontrada == null) {
-                    throw new RecursoNoEncontradoException("Cuota no encontrada");
-                }
-
-                Integer dniAlumno = (cuotaEncontrada.getInscripcion() != null
-                        && cuotaEncontrada.getInscripcion().getAlumno() != null)
-                        ? cuotaEncontrada.getInscripcion().getAlumno().getDni()
+                String formaPagoParam = req.getParameter("formaPago");
+                String formaPago = (formaPagoParam != null && !formaPagoParam.isBlank())
+                        ? formaPagoParam.trim()
                         : null;
+                LocalDate fechaDesde = parseParamLocalDateOpcional(req, "fechaDesde");
+                LocalDate fechaHasta = parseParamLocalDateOpcional(req, "fechaHasta");
 
-                // Anti-IDOR: ALUMNO_PADRE solo puede ver pagos de cuotas de sus hijos
-                if (!verificarAccesoAAlumno(req, resp, dniAlumno)) {
-                    return;
+                PageRequest paginacion = extraerPaginacion(req);
+                if (paginacion != null) {
+                    PaginaDTO<?> pagina = controller
+                            .buscarPagosPaginado(formaPago, fechaDesde, fechaHasta, paginacion)
+                            .map(this::toResponse);
+                    resp.setStatus(HttpServletResponse.SC_OK);
+                    resp.getWriter().print(gson.toJson(pagina));
+                } else {
+                    List<Pago> pagos = controller.buscarPagos(formaPago, fechaDesde, fechaHasta);
+                    resp.setStatus(HttpServletResponse.SC_OK);
+                    resp.getWriter().print(gson.toJson(toResponseList(pagos)));
                 }
-
-                List<Pago> pagos = controller.getPagosByCuota(cFiltro);
-
-                List<PagoItemDTO> pagosDto = new ArrayList<>();
-
-                for (Pago pago : pagos) {
-                    pagosDto.add(new PagoItemDTO(pago));
-                }
-
-                PagosPorCuotaDTO respuesta = new PagosPorCuotaDTO(cuotaId, pagosDto);
-                resp.setStatus(HttpServletResponse.SC_OK);
-                resp.getWriter().print(gson.toJson(respuesta));
-
             } catch (Exception e) {
                 HttpErrorUtil.manejarExcepcion(req, resp, e);
             }
-            return; // Corta la ejecucion para no pasar a super.doGet
+            return;
         }
 
-        // Para /api/pagos (DIRECTOR/SECRETARIO) y /api/pagos/{id} (Anti-IDOR) reutiliza ServletGenerico
+        // Para /api/pagos/{id} (Anti-IDOR + 404) reutiliza ServletGenerico
         super.doGet(req, resp);
     }
 }

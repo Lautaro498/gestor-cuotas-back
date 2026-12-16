@@ -37,6 +37,10 @@ public class Inscripcion implements EntityInterface {
     @Column(name = "activo", nullable = false)
     private Boolean activo = true; // Todo registro nuevo nace como activo por defecto
 
+    @Expose
+    @Column(name = "motivo_baja", length = 255)
+    private String motivoBaja;
+
     public Inscripcion() {}
 
     public Alumno getAlumno() {
@@ -69,6 +73,14 @@ public class Inscripcion implements EntityInterface {
 
     public void setActivo(Boolean activo) {
         this.activo = activo;
+    }
+
+    public String getMotivoBaja() {
+        return motivoBaja;
+    }
+
+    public void setMotivoBaja(String motivoBaja) {
+        this.motivoBaja = motivoBaja;
     }
 
     @Override

@@ -17,6 +17,9 @@ public class BecaAlumnoResponseDTO {
     private Integer alumnoDni;
 
     @Expose
+    private String nombreAlumno;
+
+    @Expose
     private Integer becaId;
 
     @Expose
@@ -57,6 +60,7 @@ public class BecaAlumnoResponseDTO {
         Alumno alumno = becaAlumno.getAlumno();
         if (alumno != null) {
             this.alumnoDni = alumno.getDni();
+            this.nombreAlumno = DtoFormatUtil.formatearNombreAlumno(alumno);
         }
 
         Beca beca = becaAlumno.getBeca();
@@ -81,6 +85,14 @@ public class BecaAlumnoResponseDTO {
 
     public void setAlumnoDni(Integer alumnoDni) {
         this.alumnoDni = alumnoDni;
+    }
+
+    public String getNombreAlumno() {
+        return nombreAlumno;
+    }
+
+    public void setNombreAlumno(String nombreAlumno) {
+        this.nombreAlumno = nombreAlumno;
     }
 
     public Integer getBecaId() {

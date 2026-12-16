@@ -99,6 +99,11 @@ GET {{baseUrl}}/inscripciones?page=1&size=10
 Authorization: Bearer {{director_token}}
 Accept: application/json
 
+### 8.2 Filtrar inscripciones por anio y activo (combinables + paginacion)
+GET {{baseUrl}}/inscripciones?anio=2026&activo=true&page=1&size=10
+Authorization: Bearer {{director_token}}
+Accept: application/json
+
 ### 9. Listar Inscripciones por Ciclo Lectivo (clásico: InscripcionesPorCicloDTO)
 GET {{baseUrl}}/inscripciones?cicloId=1
 Authorization: Bearer {{director_token}}
@@ -119,7 +124,7 @@ GET {{baseUrl}}/inscripciones?alumnoDni={{alumnoDni}}&page=1&size=10
 Authorization: Bearer {{director_token}}
 Accept: application/json
 
-### 13. Actualizar inscripción (ej. dar de baja lógica con activo: false)
+### 13. Actualizar inscripción (dar de baja lógica con motivoBaja opcional)
 PUT {{baseUrl}}/inscripciones
 Authorization: Bearer {{director_token}}
 Content-Type: application/json
@@ -129,7 +134,8 @@ Content-Type: application/json
   "alumno": { "dni": {{alumnoDni}} },
   "cicloLectivo": { "id": 1 },
   "fechaInscripcion": "2026-02-20",
-  "activo": false
+  "activo": false,
+  "motivoBaja": "Cambio de institucion"
 }
 
 ### 14. MIGRAR INSCRIPCIONES (transaccional)

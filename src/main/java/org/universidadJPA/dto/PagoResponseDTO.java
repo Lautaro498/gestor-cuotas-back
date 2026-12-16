@@ -1,7 +1,11 @@
 package org.universidadJPA.dto;
 
 import com.google.gson.annotations.Expose;
+import org.universidadJPA.entities.Alumno;
+import org.universidadJPA.entities.AnioLectivo;
+import org.universidadJPA.entities.CicloLectivo;
 import org.universidadJPA.entities.Cuota;
+import org.universidadJPA.entities.Inscripcion;
 import org.universidadJPA.entities.Pago;
 
 import java.math.BigDecimal;
@@ -15,6 +19,21 @@ public class PagoResponseDTO {
 
     @Expose
     private Integer cuotaId;
+
+    @Expose
+    private Integer alumnoDni;
+
+    @Expose
+    private String nombreAlumno;
+
+    @Expose
+    private String codigoPago;
+
+    @Expose
+    private Integer mes;
+
+    @Expose
+    private Integer anio;
 
     @Expose
     private LocalDate fecha;
@@ -46,9 +65,28 @@ public class PagoResponseDTO {
         Cuota cuota = pago.getCuota();
         if (cuota != null) {
             this.cuotaId = cuota.getId();
+            this.codigoPago = cuota.getCodigoPago();
+            this.mes = cuota.getMes();
             this.cuotaPagoCompleto = cuota.getPagoCompleto();
             if (cuota.getImporte() != null) {
                 this.cuotaSaldoPendiente = cuota.getSaldoPendiente().setScale(2, RoundingMode.HALF_UP);
+            }
+
+            Inscripcion inscripcion = cuota.getInscripcion();
+            if (inscripcion != null) {
+                Alumno alumno = inscripcion.getAlumno();
+                if (alumno != null) {
+                    this.alumnoDni = alumno.getDni();
+                    this.nombreAlumno = DtoFormatUtil.formatearNombreAlumno(alumno);
+                }
+
+                CicloLectivo ciclo = inscripcion.getCicloLectivo();
+                if (ciclo != null) {
+                    AnioLectivo anioLectivo = ciclo.getAnioLectivo();
+                    if (anioLectivo != null) {
+                        this.anio = anioLectivo.getAnio();
+                    }
+                }
             }
         }
     }
@@ -67,6 +105,46 @@ public class PagoResponseDTO {
 
     public void setCuotaId(Integer cuotaId) {
         this.cuotaId = cuotaId;
+    }
+
+    public Integer getAlumnoDni() {
+        return alumnoDni;
+    }
+
+    public void setAlumnoDni(Integer alumnoDni) {
+        this.alumnoDni = alumnoDni;
+    }
+
+    public String getNombreAlumno() {
+        return nombreAlumno;
+    }
+
+    public void setNombreAlumno(String nombreAlumno) {
+        this.nombreAlumno = nombreAlumno;
+    }
+
+    public String getCodigoPago() {
+        return codigoPago;
+    }
+
+    public void setCodigoPago(String codigoPago) {
+        this.codigoPago = codigoPago;
+    }
+
+    public Integer getMes() {
+        return mes;
+    }
+
+    public void setMes(Integer mes) {
+        this.mes = mes;
+    }
+
+    public Integer getAnio() {
+        return anio;
+    }
+
+    public void setAnio(Integer anio) {
+        this.anio = anio;
     }
 
     public LocalDate getFecha() {

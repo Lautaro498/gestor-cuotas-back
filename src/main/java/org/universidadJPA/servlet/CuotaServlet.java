@@ -5,6 +5,7 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import org.universidadJPA.controller.CuotaController;
 import org.universidadJPA.dto.CuotaResponseDTO;
+import org.universidadJPA.dto.EstadoCuota;
 import org.universidadJPA.dto.GenerarCuotasDTO;
 import org.universidadJPA.dto.PageRequest;
 import org.universidadJPA.dto.PaginaDTO;
@@ -22,14 +23,9 @@ public class CuotaServlet extends ServletGenerico<Cuota, CuotaController> {
                 Cuota.class);
     }
 
-    //Podría usarse un SET? Para evitar repetidos...
     @Override
     protected Rol[] getRolesLecturaGlobal() {
-
-
         return new Rol[]{ Rol.DIRECTOR, Rol.SECRETARIO };
-        //Equivalente a poner
-        //roles = new Rol[2]; roles[0] = Rol.DIRECTOR; roles[1]=Rol.SECRETARIO
     }
 
     @Override
@@ -52,52 +48,58 @@ public class CuotaServlet extends ServletGenerico<Cuota, CuotaController> {
     @Override
     protected void doGet(HttpServletRequest req, HttpServletResponse resp) throws IOException {
         String pathInfo = req.getPathInfo();
-        String dniParam = req.getParameter("alumnoDni");
 
-        // Escenario especifico: GET /api/cuotas?alumnoDni=42150321[&page=1&size=20]
-        if ((pathInfo == null || "/".equals(pathInfo)) && dniParam != null) {
+        // Escenario de coleccion: GET /api/cuotas[?alumnoDni=&cicloId=&mes=&estado=&page=&size=]
+        if (pathInfo == null || "/".equals(pathInfo)) {
             resp.setContentType("application/json");
             resp.setCharacterEncoding("UTF-8");
 
-            try {
-                if (dniParam.isBlank()) {
-                    throw new IllegalArgumentException("Debe ingresar el DNI del alumno.");
-                }
+            String dniParam = req.getParameter("alumnoDni");
 
-                Integer dni = Integer.parseInt(dniParam.trim());
-
-                // Anti-IDOR: ALUMNO_PADRE solo puede ver cuotas de sus hijos vinculados
-                if (!verificarAccesoAAlumno(req, resp, dni)) {
+            // Cualquier consulta global sin alumnoDni requiere DIRECTOR o SECRETARIO
+            if (dniParam == null) {
+                if (!requerirRoles(req, resp, getRolesLecturaGlobal())) {
                     return;
                 }
+            }
 
-                Alumno alumnoFiltro = new Alumno();
-                alumnoFiltro.setDni(dni);
+            try {
+                Integer alumnoDni = parseParamIntOpcional(req, "alumnoDni");
+                if (alumnoDni != null) {
+                    // Anti-IDOR: ALUMNO_PADRE solo puede ver cuotas de sus hijos vinculados
+                    if (!verificarAccesoAAlumno(req, resp, alumnoDni)) {
+                        return;
+                    }
+                }
+
+                Integer cicloId = parseParamIntOpcional(req, "cicloId");
+                Integer mes = parseParamIntOpcional(req, "mes");
+                String estadoParam = req.getParameter("estado");
+                EstadoCuota estado = (estadoParam != null) ? EstadoCuota.fromParam(estadoParam) : null;
 
                 PageRequest paginacion = extraerPaginacion(req);
                 if (paginacion != null) {
-                    PaginaDTO<?> pagina = controller.getCuotasByAlumnoPaginado(alumnoFiltro, paginacion)
+                    PaginaDTO<?> pagina = controller
+                            .buscarCuotasPaginado(alumnoDni, cicloId, mes, estado, paginacion)
                             .map(this::toResponse);
 
                     resp.setStatus(HttpServletResponse.SC_OK);
                     resp.getWriter().print(gson.toJson(pagina));
                 } else {
-                    List<Cuota> cuotas = controller.getCuotasByAlumno(alumnoFiltro);
+                    List<Cuota> cuotas = controller.buscarCuotas(alumnoDni, cicloId, mes, estado);
 
                     resp.setStatus(HttpServletResponse.SC_OK);
                     resp.getWriter().print(gson.toJson(toResponseList(cuotas)));
                 }
-
             } catch (Exception e) {
                 HttpErrorUtil.manejarExcepcion(req, resp, e);
             }
             return;
         }
 
-        // Escenarios estandar: GET /api/cuotas (DIRECTOR/SECRETARIO) o GET /api/cuotas/{id} (Anti-IDOR)
+        // Escenario individual: GET /api/cuotas/{id} (Anti-IDOR + 404)
         super.doGet(req, resp);
     }
-
 
     @Override
     protected void doPost(HttpServletRequest req, HttpServletResponse resp) throws IOException {

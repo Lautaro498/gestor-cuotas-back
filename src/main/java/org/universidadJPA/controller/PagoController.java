@@ -2,6 +2,8 @@ package org.universidadJPA.controller;
 
 import org.universidadJPA.data.DataCuota;
 import org.universidadJPA.data.DataPago;
+import org.universidadJPA.dto.PageRequest;
+import org.universidadJPA.dto.PaginaDTO;
 import org.universidadJPA.entities.Cuota;
 import org.universidadJPA.entities.Pago;
 
@@ -43,11 +45,34 @@ public class PagoController extends ControllerGenerico<Pago, DataPago> {
         return super.add(p);
     }
 
+    public List<Pago> buscarPagos(String formaPago, LocalDate fechaDesde, LocalDate fechaHasta) {
+        validarRangoFechas(fechaDesde, fechaHasta);
+        return ((DataPago) dao).buscar(formaPago, fechaDesde, fechaHasta);
+    }
+
+    public PaginaDTO<Pago> buscarPagosPaginado(
+            String formaPago,
+            LocalDate fechaDesde,
+            LocalDate fechaHasta,
+            PageRequest paginacion
+    ) {
+        if (paginacion == null) {
+            throw new IllegalArgumentException("Debe indicar los parametros de paginacion.");
+        }
+        validarRangoFechas(fechaDesde, fechaHasta);
+        return ((DataPago) dao).buscarPaginado(formaPago, fechaDesde, fechaHasta, paginacion);
+    }
+
+    private void validarRangoFechas(LocalDate fechaDesde, LocalDate fechaHasta) {
+        if (fechaDesde != null && fechaHasta != null && fechaDesde.isAfter(fechaHasta)) {
+            throw new IllegalArgumentException("La fechaDesde (" + fechaDesde + ") no puede ser posterior a fechaHasta (" + fechaHasta + ").");
+        }
+    }
+
     public List<Pago> getPagosByCuota(Cuota c) {
         if (c == null || c.getId() == null) {
             throw new IllegalArgumentException("La cuota debe contener un ID valido.");
         }
         return ((DataPago) dao).getByCuota(c);
     }
-
 }

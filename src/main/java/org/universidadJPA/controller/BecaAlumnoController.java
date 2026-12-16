@@ -36,40 +36,87 @@ public class BecaAlumnoController extends ControllerGenerico<BecaAlumno, DataBec
     public BecaAlumno add(BecaAlumno becaAlumno) {
         super.validarEntidad(becaAlumno);
 
-        if(becaAlumno.getFechaDesde() == null || becaAlumno.getFechaDesde().isBefore(LocalDate.now())) {
+        if (becaAlumno.getFechaDesde() == null || becaAlumno.getFechaDesde().isBefore(LocalDate.now())) {
             becaAlumno.setFechaDesde(LocalDate.now());
         }
-        if(becaAlumno.getFechaDesde() != null && becaAlumno.getFechaHasta() != null) {
+        if (becaAlumno.getFechaDesde() != null && becaAlumno.getFechaHasta() != null) {
             if (becaAlumno.getFechaHasta().isBefore(becaAlumno.getFechaDesde())) {
                 throw new IllegalArgumentException("La Fecha Hasta no puede ser anterior a la Fecha Desde");
             }
         }
 
         Beca beca = becaDao.getById(becaAlumno.getBeca());
-        if(beca==null) {
+        if (beca == null) {
             throw new RecursoNoEncontradoException("Beca inexistente");
         }
 
         Alumno alumno = alumnoDao.getById(becaAlumno.getAlumno());
-        if (alumno == null ) {
+        if (alumno == null) {
             throw new RecursoNoEncontradoException("Alumno inexistente");
         }
 
-        //Si el alumnoTiene una Beca con fecha_Hasta == null o fecha_Hasta posterior a la fechaDesde del
-        //que se quiere cargar es invalido.
-        // RN: Un alumno solo puede tener en un momento dado una beca.
-
         boolean solapamiento = ((DataBecaAlumno) dao).existeSolapamiento(alumno, becaAlumno.getFechaDesde(), becaAlumno.getFechaHasta());
         if (solapamiento) {
-            //Si existe una beca activa para el momento de inicio de la que se esta intentando cargar...
             throw new ReglaNegocioException("El Alumno solo puede tener una unica Beca activa en un mismo momento dado.");
         }
 
         becaAlumno.setAlumno(alumno);
         becaAlumno.setBeca(beca);
 
-
         return super.add(becaAlumno);
+    }
+
+    @Override
+    public BecaAlumno update(BecaAlumno becaAlumno) {
+        super.validarEntidad(becaAlumno);
+
+        if (becaAlumno.getId() == null) {
+            throw new IllegalArgumentException("Debe indicar el ID de la asignacion de beca a actualizar.");
+        }
+
+        BecaAlumno existente = dao.getById(becaAlumno);
+        if (existente == null) {
+            throw new RecursoNoEncontradoException("No existe una asignacion de beca con el ID " + becaAlumno.getId());
+        }
+
+        if (becaAlumno.getAlumno() != null && becaAlumno.getAlumno().getDni() != null) {
+            Alumno alumno = alumnoDao.getById(becaAlumno.getAlumno());
+            if (alumno == null) {
+                throw new RecursoNoEncontradoException("Alumno inexistente");
+            }
+            existente.setAlumno(alumno);
+        }
+
+        if (becaAlumno.getBeca() != null && becaAlumno.getBeca().getId() != null) {
+            Beca beca = becaDao.getById(becaAlumno.getBeca());
+            if (beca == null) {
+                throw new RecursoNoEncontradoException("Beca inexistente");
+            }
+            existente.setBeca(beca);
+        }
+
+        if (becaAlumno.getFechaDesde() != null) {
+            existente.setFechaDesde(becaAlumno.getFechaDesde());
+        }
+        existente.setFechaHasta(becaAlumno.getFechaHasta());
+
+        if (existente.getFechaDesde() != null && existente.getFechaHasta() != null
+                && existente.getFechaHasta().isBefore(existente.getFechaDesde())) {
+            throw new IllegalArgumentException("La Fecha Hasta no puede ser anterior a la Fecha Desde");
+        }
+
+        if (becaAlumno.getDetalle() != null) {
+            existente.setDetalle(becaAlumno.getDetalle());
+        }
+        if (becaAlumno.getMotivoAutorizado() != null) {
+            existente.setMotivoAutorizado(becaAlumno.getMotivoAutorizado());
+        }
+        if (becaAlumno.getNombreAutorizador() != null) {
+            existente.setNombreAutorizador(becaAlumno.getNombreAutorizador());
+        }
+
+        super.update(existente);
+        return existente;
     }
 
     public List<BecaAlumno> getBecasByAlumno(Alumno a) {
@@ -100,5 +147,4 @@ public class BecaAlumnoController extends ControllerGenerico<BecaAlumno, DataBec
 
         return ((DataBecaAlumno) dao).getByAlumnoPaginado(alumnoExistente, paginacion);
     }
-
 }

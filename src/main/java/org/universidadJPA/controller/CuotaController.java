@@ -1,6 +1,7 @@
 package org.universidadJPA.controller;
 
 import org.universidadJPA.data.*;
+import org.universidadJPA.dto.EstadoCuota;
 import org.universidadJPA.dto.PageRequest;
 import org.universidadJPA.dto.PaginaDTO;
 import org.universidadJPA.entities.*;
@@ -37,49 +38,139 @@ public class CuotaController extends ControllerGenerico<Cuota, DataCuota>{
      */
     @Override
     public Cuota add(Cuota c) {
-         //DEBO HIDRATAR EL MODELO
-
         super.validarEntidad(c);
 
         //Verificar que no se asigne desde afuera un valor de descuento
         c.setPorcentajeDescuento(new BigDecimal(0));
-        c.setImporteBase(c.getImporteBase() != null ? c.getImporteBase() : new BigDecimal(0) );
+        c.setImporteBase(c.getImporteBase() != null ? c.getImporteBase() : new BigDecimal(0));
 
         if (c.getInscripcion() == null) {
             throw new IllegalArgumentException("Debe indicar una inscripcion valida.");
         }
 
-        //Verifico la existencia de la Inscripción
+        //Verifico la existencia de la Inscripción (hidratada con alumno y cicloLectivo)
         Inscripcion inscripcion = inscripcionDao.getById(c.getInscripcion());
-        if(inscripcion==null) {
+        if (inscripcion == null) {
             throw new RecursoNoEncontradoException("La inscripción no existe");
         }
 
-        c.setInscripcion(inscripcion); //completa todos los atirbutos.
+        c.setInscripcion(inscripcion);
 
-        if(c.getMes() == null || !(c.getMes() <= 12  && c.getMes() >= 1)) {
+        if (c.getMes() == null || !(c.getMes() <= 12 && c.getMes() >= 1)) {
             throw new IllegalArgumentException("Debe ingresar un mes valido entre 1 y 12");
         }
 
-        if(c.getImporteBase() == null ||  c.getImporteBase().compareTo( new BigDecimal(0)) <= 0 ){
+        if (c.getImporteBase() == null || c.getImporteBase().compareTo(BigDecimal.ZERO) <= 0) {
             throw new IllegalArgumentException("El importe de la cuota debe ser mayor a cero.");
         }
 
-        if(c.getVencimiento() == null || c.getVencimiento().isBefore(LocalDate.now())) {
+        if (c.getVencimiento() == null || c.getVencimiento().isBefore(LocalDate.now())) {
             throw new IllegalArgumentException("La fecha de vencimiento debe ser posterior a la fecha actual");
         }
 
         c.setPagoCompleto(false);
 
-        //Se pioriza si el alumno tiene o no beca. No debería poder asignar un valor de descuento
-
-        BecaAlumno becaAlumno = becaAlumnoDao.findByAlumnoAndFecha(inscripcion.getAlumno(), c.getVencimiento() );
+        BecaAlumno becaAlumno = becaAlumnoDao.findByAlumnoAndFecha(inscripcion.getAlumno(), c.getVencimiento());
         c.aplicarBeca(becaAlumno);
-
 
         return super.add(c);
     }
 
+    @Override
+    public Cuota update(Cuota c) {
+        super.validarEntidad(c);
+
+        if (c.getId() == null) {
+            throw new IllegalArgumentException("Debe indicar el ID de la cuota a actualizar.");
+        }
+
+        Cuota existente = dao.getById(c);
+        if (existente == null) {
+            throw new RecursoNoEncontradoException("No existe una cuota con el ID " + c.getId());
+        }
+
+        if (c.getInscripcion() != null && c.getInscripcion().getId() != null) {
+            Inscripcion inscripcion = inscripcionDao.getById(c.getInscripcion());
+            if (inscripcion == null) {
+                throw new RecursoNoEncontradoException("La inscripción indicada no existe.");
+            }
+            existente.setInscripcion(inscripcion);
+        }
+
+        if (c.getBecaAlumno() != null && c.getBecaAlumno().getId() != null) {
+            BecaAlumno becaAlumno = becaAlumnoDao.getById(c.getBecaAlumno());
+            if (becaAlumno == null) {
+                throw new RecursoNoEncontradoException("La asignacion de beca indicada no existe.");
+            }
+            existente.setBecaAlumno(becaAlumno);
+        } else if (c.getBecaAlumno() == null) {
+            existente.setBecaAlumno(null);
+        }
+
+        if (c.getMes() != null) {
+            if (c.getMes() < 1 || c.getMes() > 12) {
+                throw new IllegalArgumentException("Debe ingresar un mes valido entre 1 y 12.");
+            }
+            existente.setMes(c.getMes());
+        }
+        if (c.getImporteBase() != null) {
+            if (c.getImporteBase().compareTo(BigDecimal.ZERO) <= 0) {
+                throw new IllegalArgumentException("El importe base de la cuota debe ser mayor a cero.");
+            }
+            existente.setImporteBase(c.getImporteBase());
+        }
+        if (c.getPorcentajeDescuento() != null) {
+            existente.setPorcentajeDescuento(c.getPorcentajeDescuento());
+        }
+        if (c.getImporte() != null) {
+            existente.setImporte(c.getImporte());
+        }
+        if (c.getVencimiento() != null) {
+            existente.setVencimiento(c.getVencimiento());
+        }
+        if (c.getCodigoPago() != null) {
+            existente.setCodigoPago(c.getCodigoPago());
+        }
+        if (c.getPagoCompleto() != null) {
+            existente.setPagoCompleto(c.getPagoCompleto());
+        }
+
+        // Preserva pagos existentes en 'existente' y devuelve entidad completamente hidratada
+        super.update(existente);
+        return dao.getById(existente);
+    }
+
+    public List<Cuota> buscarCuotas(Integer alumnoDni, Integer cicloId, Integer mes, EstadoCuota estado) {
+        validarFiltrosCuota(alumnoDni, mes);
+        return ((DataCuota) dao).buscar(alumnoDni, cicloId, mes, estado);
+    }
+
+    public PaginaDTO<Cuota> buscarCuotasPaginado(
+            Integer alumnoDni,
+            Integer cicloId,
+            Integer mes,
+            EstadoCuota estado,
+            PageRequest paginacion
+    ) {
+        if (paginacion == null) {
+            throw new IllegalArgumentException("Debe indicar los parametros de paginacion.");
+        }
+        validarFiltrosCuota(alumnoDni, mes);
+        return ((DataCuota) dao).buscarPaginado(alumnoDni, cicloId, mes, estado, paginacion);
+    }
+
+    private void validarFiltrosCuota(Integer alumnoDni, Integer mes) {
+        if (mes != null && (mes < 1 || mes > 12)) {
+            throw new IllegalArgumentException("El parametro 'mes' debe estar comprendido entre 1 y 12.");
+        }
+        if (alumnoDni != null) {
+            Alumno alumnoFiltro = new Alumno();
+            alumnoFiltro.setDni(alumnoDni);
+            if (alumnoDao.getById(alumnoFiltro) == null) {
+                throw new RecursoNoEncontradoException("No existe un alumno registrado con el DNI " + alumnoDni);
+            }
+        }
+    }
 
     public List<Cuota> getCuotasByAlumno(Alumno a) {
         if (a == null || a.getDni() == null) {
@@ -110,77 +201,55 @@ public class CuotaController extends ControllerGenerico<Cuota, DataCuota>{
         return ((DataCuota) dao).getByAlumnoPaginado(alumnoExistente, paginacion);
     }
 
-
-
-
     public List<Cuota> generarCuotas(CicloLectivo cl, Integer mesDesde, Integer mesHasta, BigDecimal importeBase){
-        //Generar las cuotas para todos los alumnos de un ciclo lectivo dado desde el mes A hasta el mes B
-        //Dado un importe utilizar el importe para todas esas cuotas.
         List<Cuota> cuotasGenerar = new ArrayList<>();
 
-        if( importeBase == null || importeBase.compareTo(BigDecimal.ZERO) <=0 ) {
-            throw  new IllegalArgumentException("Debe ingresar un importe valido");
+        if (importeBase == null || importeBase.compareTo(BigDecimal.ZERO) <= 0) {
+            throw new IllegalArgumentException("Debe ingresar un importe valido");
         }
 
-        if(mesDesde == null || mesHasta==null) {
-            throw  new IllegalArgumentException("Debe indicar mesDesde y mesHasta");
+        if (mesDesde == null || mesHasta == null) {
+            throw new IllegalArgumentException("Debe indicar mesDesde y mesHasta");
         }
 
-        if(cl == null || cl.getId() == null ) {
+        if (cl == null || cl.getId() == null) {
             throw new IllegalArgumentException("El ciclo lectivo debe contener un ID");
         }
 
         CicloLectivo cicloLectivo = cicloDao.getById(cl);
 
-        if(cicloLectivo == null) {
+        if (cicloLectivo == null) {
             throw new RecursoNoEncontradoException("El ciclo lectivo es inexistente");
         }
-
 
         validarIntervaloMeses(mesDesde, mesHasta, cicloLectivo.getAnioLectivo());
 
         List<Inscripcion> inscripciones = inscripcionDao.getByCicloLectivo(cicloLectivo);
 
-        if(inscripciones.isEmpty()) {
+        if (inscripciones.isEmpty()) {
             throw new ReglaNegocioException("El ciclo lectivo no tiene inscripciones registradas");
         }
 
         for (Inscripcion insc : inscripciones) {
-            //Para cada inscripcion genero las cuotas del intervalo dado
-            for (int m = mesDesde; m<=mesHasta; m++) {
+            for (int m = mesDesde; m <= mesHasta; m++) {
                 Cuota c = new Cuota();
                 c.setInscripcion(insc);
                 c.setImporteBase(importeBase);
                 c.setMes(m);
                 c.setPagoCompleto(false);
                 //Se vencen el 25 del mes que le toca.
-                LocalDate vto = LocalDate.of(cicloLectivo.getAnioLectivo().getAnio(), m,25);
-                c.setVencimiento( vto);
+                LocalDate vto = LocalDate.of(cicloLectivo.getAnioLectivo().getAnio(), m, 25);
+                c.setVencimiento(vto);
                 c.setCodigoPago(insc.getAlumno().getDni().toString() + '-' + m + '-' + vto.getYear());
 
                 BecaAlumno becaAlumno = becaAlumnoDao.findByAlumnoAndFecha(insc.getAlumno(), vto);
-                //Ya maneja el caso de Null:
                 c.aplicarBeca(becaAlumno);
-
 
                 cuotasGenerar.add(c);
             }
         }
 
         return ((DataCuota) dao).generarCuotasDesdeListado(cuotasGenerar);
-
-
-        //Verificar:
-        // 1. El cilo lectivo NO tiene alumnos. -> NADA
-        //2. Ya se ha generado la cuota de ese mes (CA: Lo delego al motor BBDD?) -> Si el intervalo tiene
-        // cuotas no generadas pueden generarse y devolver, sin recrearlas. Si algúna cuota
-        // para algún alumno ya está generada se hace rollback y se informa error.
-        //3. Si el alumno tiene BECA? -> Aplica los descuentos y la cuota debe registrar las becas aplicadas.
-        //4. Si el intervalo excede al ciclo lectivo -> Se informa error
-        //5. Si en la petición viene el importe se genera con ese valor. Caso contrario dejar para el
-        // TODO: Implementar valores por defecto para cada CicloLectivo en una tabla aparte. O agregarlo como atributo.
-        //
-
     }
 
     private void validarIntervaloMeses(Integer mesDesde, Integer mesHasta, AnioLectivo anioLectivo) {
@@ -210,8 +279,5 @@ public class CuotaController extends ControllerGenerico<Cuota, DataCuota>{
                 );
             }
         }
-
     }
-
-
 }

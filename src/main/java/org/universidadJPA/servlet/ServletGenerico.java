@@ -20,6 +20,8 @@ import org.universidadJPA.util.HttpErrorUtil;
 
 import java.io.IOException;
 import java.time.LocalDate;
+import java.time.format.DateTimeFormatter;
+import java.time.format.DateTimeParseException;
 import java.util.Collections;
 import java.util.List;
 
@@ -194,6 +196,55 @@ public abstract class ServletGenerico<T extends EntityInterface, C extends Contr
         int page = parseParamInt(req, "page", PageRequest.DEFAULT_PAGE);
         int size = parseParamInt(req, "size", PageRequest.DEFAULT_SIZE);
         return new PageRequest(page, size);
+    }
+
+    protected Integer parseParamIntOpcional(HttpServletRequest req, String nombre) {
+        String valor = req.getParameter(nombre);
+        if (valor == null) {
+            return null;
+        }
+        String limpio = valor.trim();
+        if (limpio.isEmpty()) {
+            throw new IllegalArgumentException("El parametro '" + nombre + "' no puede estar vacio.");
+        }
+        try {
+            return Integer.parseInt(limpio);
+        } catch (NumberFormatException e) {
+            throw new IllegalArgumentException("El parametro '" + nombre + "' debe ser un numero entero valido.");
+        }
+    }
+
+    protected Boolean parseParamBooleanOpcional(HttpServletRequest req, String nombre) {
+        String valor = req.getParameter(nombre);
+        if (valor == null) {
+            return null;
+        }
+        String limpio = valor.trim().toLowerCase();
+        if ("true".equals(limpio)) {
+            return Boolean.TRUE;
+        }
+        if ("false".equals(limpio)) {
+            return Boolean.FALSE;
+        }
+        throw new IllegalArgumentException("El parametro '" + nombre + "' debe ser 'true' o 'false'.");
+    }
+
+    protected LocalDate parseParamLocalDateOpcional(HttpServletRequest req, String nombre) {
+        String valor = req.getParameter(nombre);
+        if (valor == null) {
+            return null;
+        }
+        String limpio = valor.trim();
+        if (limpio.isEmpty()) {
+            throw new IllegalArgumentException("El parametro '" + nombre + "' no puede estar vacio. Use formato YYYY-MM-DD.");
+        }
+        try {
+            return LocalDate.parse(limpio, DateTimeFormatter.ISO_LOCAL_DATE);
+        } catch (DateTimeParseException e) {
+            throw new IllegalArgumentException(
+                    "El parametro '" + nombre + "' tiene formato de fecha invalido ('" + limpio + "'). Use YYYY-MM-DD."
+            );
+        }
     }
 
 

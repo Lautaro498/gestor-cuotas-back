@@ -1,0 +1,229 @@
+package org.universidadJPA;
+
+import com.google.gson.Gson;
+import com.google.gson.GsonBuilder;
+import com.google.gson.JsonObject;
+import com.google.gson.JsonParser;
+import org.junit.jupiter.api.Test;
+import org.universidadJPA.dto.AlumnoDetalleResponseDTO;
+import org.universidadJPA.dto.AlumnoResponseDTO;
+import org.universidadJPA.dto.BecaAlumnoResponseDTO;
+import org.universidadJPA.dto.CuotaResponseDTO;
+import org.universidadJPA.dto.DtoFormatUtil;
+import org.universidadJPA.dto.EstadoCuota;
+import org.universidadJPA.dto.InscripcionResponseDTO;
+import org.universidadJPA.dto.PagoResponseDTO;
+import org.universidadJPA.entities.Alumno;
+import org.universidadJPA.entities.AnioLectivo;
+import org.universidadJPA.entities.Beca;
+import org.universidadJPA.entities.BecaAlumno;
+import org.universidadJPA.entities.CicloLectivo;
+import org.universidadJPA.entities.Cuota;
+import org.universidadJPA.entities.Curso;
+import org.universidadJPA.entities.Inscripcion;
+import org.universidadJPA.entities.Pago;
+import org.universidadJPA.entities.Rol;
+import org.universidadJPA.entities.Usuario;
+import org.universidadJPA.servlet.LocalDateAdapterUtil;
+
+import java.math.BigDecimal;
+import java.time.LocalDate;
+import java.util.List;
+
+import static org.junit.jupiter.api.Assertions.*;
+
+class DtoEnriquecimientoTest {
+
+    private final Gson gson = new GsonBuilder()
+            .excludeFieldsWithoutExposeAnnotation()
+            .registerTypeAdapter(LocalDate.class, new LocalDateAdapterUtil())
+            .create();
+
+    private Alumno crearAlumnoDemo() {
+        Alumno a = new Alumno(40123456, "Juan", "Perez", LocalDate.of(2005, 4, 12), "Calle 1", "123", "juan@mail.com");
+        Usuario u = new Usuario(7, "padre@mail.com", Rol.ALUMNO_PADRE, "$2a$12$secretHash", true);
+        a.setUsuario(u);
+        return a;
+    }
+
+    private CicloLectivo crearCicloDemo() {
+        AnioLectivo al = new AnioLectivo(2026, LocalDate.of(2026, 3, 1), LocalDate.of(2026, 12, 15));
+        al.setId(1);
+        Curso cur = new Curso(3, 2);
+        cur.setId(5);
+        CicloLectivo cl = new CicloLectivo(al, cur, 204, "Carlos Gomez");
+        cl.setId(10);
+        return cl;
+    }
+
+    @Test
+    void formatearNombreAlumnoUsaFormatoApellidoComaNombre() {
+        Alumno a = new Alumno();
+        a.setApellido("  Gomez ");
+        a.setNombre(" Ana  ");
+        assertEquals("Gomez, Ana", DtoFormatUtil.formatearNombreAlumno(a));
+
+        Alumno soloApellido = new Alumno();
+        soloApellido.setApellido("Lopez");
+        assertEquals("Lopez", DtoFormatUtil.formatearNombreAlumno(soloApellido));
+
+        Alumno soloNombre = new Alumno();
+        soloNombre.setNombre("Maria");
+        assertEquals("Maria", DtoFormatUtil.formatearNombreAlumno(soloNombre));
+
+        assertNull(DtoFormatUtil.formatearNombreAlumno(new Alumno()));
+        assertNull(DtoFormatUtil.formatearNombreAlumno(null));
+    }
+
+    @Test
+    void estadoCuotaParseaCaseInsensitiveYRechazaInvalidos() {
+        assertEquals(EstadoCuota.PAGADA, EstadoCuota.fromParam("pagada"));
+        assertEquals(EstadoCuota.PARCIAL, EstadoCuota.fromParam(" Parcial "));
+        assertEquals(EstadoCuota.VENCIDA, EstadoCuota.fromParam("VENCIDA"));
+        assertEquals(EstadoCuota.PENDIENTE, EstadoCuota.fromParam("pendiente"));
+
+        assertThrows(IllegalArgumentException.class, () -> EstadoCuota.fromParam(""));
+        assertThrows(IllegalArgumentException.class, () -> EstadoCuota.fromParam("DESCONOCIDO"));
+    }
+
+    @Test
+    void pagoResponseIncluyeDatosEnriquecidosDeAlumnoYCuota() {
+        Alumno alumno = crearAlumnoDemo();
+        CicloLectivo ciclo = crearCicloDemo();
+
+        Inscripcion insc = new Inscripcion();
+        insc.setId(15);
+        insc.setAlumno(alumno);
+        insc.setCicloLectivo(ciclo);
+
+        Cuota cuota = new Cuota(insc, 5, new BigDecimal("50000.00"), LocalDate.of(2026, 5, 25), "40123456-5-2026", null, false);
+        cuota.setId(30);
+
+        Pago pago = new Pago(cuota, LocalDate.of(2026, 5, 10), "TRANSFERENCIA", new BigDecimal("20000.00"));
+        pago.setId(99);
+        cuota.addPago(pago);
+
+        PagoResponseDTO dto = new PagoResponseDTO(pago);
+        JsonObject json = JsonParser.parseString(gson.toJson(dto)).getAsJsonObject();
+
+        assertEquals(99, json.get("id").getAsInt());
+        assertEquals(30, json.get("cuotaId").getAsInt());
+        assertEquals(40123456, json.get("alumnoDni").getAsInt());
+        assertEquals("Perez, Juan", json.get("nombreAlumno").getAsString());
+        assertEquals("40123456-5-2026", json.get("codigoPago").getAsString());
+        assertEquals(5, json.get("mes").getAsInt());
+        assertEquals(2026, json.get("anio").getAsInt());
+        assertEquals("2026-05-10", json.get("fecha").getAsString());
+        assertEquals(0, new BigDecimal("30000.00").compareTo(json.get("cuotaSaldoPendiente").getAsBigDecimal()));
+    }
+
+    @Test
+    void inscripcionResponseIncluyeDatosCicloYMotivoBajaOpcional() {
+        Inscripcion insc = new Inscripcion();
+        insc.setId(12);
+        insc.setAlumno(crearAlumnoDemo());
+        insc.setCicloLectivo(crearCicloDemo());
+        insc.setFechaInscripcion(LocalDate.of(2026, 2, 20));
+        insc.setActivo(false);
+        insc.setMotivoBaja("Cambio de institucion");
+
+        JsonObject jsonConBaja = JsonParser.parseString(gson.toJson(new InscripcionResponseDTO(insc))).getAsJsonObject();
+        assertEquals("Perez, Juan", jsonConBaja.get("nombreAlumno").getAsString());
+        assertEquals(2026, jsonConBaja.get("anio").getAsInt());
+        assertEquals(3, jsonConBaja.get("nivel").getAsInt());
+        assertEquals(2, jsonConBaja.get("division").getAsInt());
+        assertEquals(204, jsonConBaja.get("salon").getAsInt());
+        assertEquals("Carlos Gomez", jsonConBaja.get("preceptor").getAsString());
+        assertEquals("Cambio de institucion", jsonConBaja.get("motivoBaja").getAsString());
+
+        insc.setActivo(true);
+        insc.setMotivoBaja(null);
+        JsonObject jsonActiva = JsonParser.parseString(gson.toJson(new InscripcionResponseDTO(insc))).getAsJsonObject();
+        assertFalse(jsonActiva.has("motivoBaja"));
+    }
+
+    @Test
+    void becaAlumnoResponseIncluyeNombreAlumnoEnFormatoUnificado() {
+        Beca beca = new Beca();
+        beca.setId(3);
+        beca.setTipo("Merito");
+        beca.setDescuento(new BigDecimal("25.00"));
+
+        BecaAlumno ba = new BecaAlumno();
+        ba.setId(8);
+        ba.setAlumno(crearAlumnoDemo());
+        ba.setBeca(beca);
+        ba.setFechaDesde(LocalDate.of(2026, 3, 1));
+
+        JsonObject json = JsonParser.parseString(gson.toJson(new BecaAlumnoResponseDTO(ba))).getAsJsonObject();
+        assertEquals("Perez, Juan", json.get("nombreAlumno").getAsString());
+        assertEquals("Merito", json.get("becaTipo").getAsString());
+        assertEquals(0, new BigDecimal("25.00").compareTo(json.get("becaDescuento").getAsBigDecimal()));
+        assertFalse(json.has("fechaHasta"));
+    }
+
+    @Test
+    void cuotaResponseIncluyeCicloBecaTipoYFormatoUnificadoNombre() {
+        Beca beca = new Beca();
+        beca.setId(3);
+        beca.setTipo("Hermanos");
+        beca.setDescuento(new BigDecimal("20.00"));
+
+        BecaAlumno ba = new BecaAlumno();
+        ba.setId(8);
+        ba.setAlumno(crearAlumnoDemo());
+        ba.setBeca(beca);
+
+        Inscripcion insc = new Inscripcion();
+        insc.setId(15);
+        insc.setAlumno(crearAlumnoDemo());
+        insc.setCicloLectivo(crearCicloDemo());
+
+        Cuota cuota = new Cuota(insc, 4, new BigDecimal("50000.00"), LocalDate.of(2026, 4, 25), "40123456-4-2026", ba, false);
+        cuota.setId(21);
+
+        JsonObject json = JsonParser.parseString(gson.toJson(new CuotaResponseDTO(cuota))).getAsJsonObject();
+        assertEquals("Perez, Juan", json.get("nombreAlumno").getAsString());
+        assertEquals(2026, json.get("anio").getAsInt());
+        assertEquals(3, json.get("nivel").getAsInt());
+        assertEquals(2, json.get("division").getAsInt());
+        assertEquals("Hermanos", json.get("becaTipo").getAsString());
+
+        // Sin beca aplicada -> omite becaTipo y becaAlumnoId
+        Cuota cuotaSinBeca = new Cuota(insc, 5, new BigDecimal("50000.00"), LocalDate.of(2026, 5, 25), "40123456-5-2026", null, false);
+        JsonObject jsonSinBeca = JsonParser.parseString(gson.toJson(new CuotaResponseDTO(cuotaSinBeca))).getAsJsonObject();
+        assertFalse(jsonSinBeca.has("becaTipo"));
+        assertFalse(jsonSinBeca.has("becaAlumnoId"));
+    }
+
+    @Test
+    void alumnoResponseYDetalleRespetanVisibilidadDeVinculoYNuncaExponenPasswordHash() {
+        Alumno alumno = crearAlumnoDemo();
+
+        JsonObject paraDirector = JsonParser.parseString(gson.toJson(new AlumnoResponseDTO(alumno, true))).getAsJsonObject();
+        assertEquals(7, paraDirector.get("usuarioId").getAsInt());
+        assertEquals("padre@mail.com", paraDirector.get("usuarioEmail").getAsString());
+        assertFalse(paraDirector.has("passwordHash"));
+
+        JsonObject paraPadre = JsonParser.parseString(gson.toJson(new AlumnoResponseDTO(alumno, false))).getAsJsonObject();
+        assertFalse(paraPadre.has("usuarioId"));
+        assertFalse(paraPadre.has("usuarioEmail"));
+        assertFalse(paraPadre.has("passwordHash"));
+
+        Inscripcion insc = new Inscripcion();
+        insc.setId(15);
+        insc.setAlumno(alumno);
+        insc.setCicloLectivo(crearCicloDemo());
+        insc.setFechaInscripcion(LocalDate.of(2026, 2, 15));
+        insc.setActivo(true);
+
+        AlumnoDetalleResponseDTO detalle = new AlumnoDetalleResponseDTO(alumno, true, insc, null, List.of());
+        JsonObject jsonDetalle = JsonParser.parseString(gson.toJson(detalle)).getAsJsonObject();
+        assertTrue(jsonDetalle.has("alumno"));
+        assertTrue(jsonDetalle.has("inscripcionActual"));
+        assertEquals(2026, jsonDetalle.getAsJsonObject("inscripcionActual").get("anioLectivo").getAsInt());
+        assertEquals(15, jsonDetalle.getAsJsonObject("inscripcionActual").get("inscripcionId").getAsInt());
+        assertFalse(jsonDetalle.has("becaVigente"));
+        assertTrue(jsonDetalle.getAsJsonArray("cuotas").isEmpty());
+    }
+}

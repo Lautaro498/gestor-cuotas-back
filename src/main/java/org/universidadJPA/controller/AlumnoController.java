@@ -1,10 +1,17 @@
 package org.universidadJPA.controller;
 
 import org.universidadJPA.data.DataAlumno;
+import org.universidadJPA.data.DataBecaAlumno;
+import org.universidadJPA.data.DataCuota;
+import org.universidadJPA.data.DataInscripcion;
 import org.universidadJPA.data.DataUsuario;
+import org.universidadJPA.dto.AlumnoDetalleResponseDTO;
 import org.universidadJPA.dto.PageRequest;
 import org.universidadJPA.dto.PaginaDTO;
 import org.universidadJPA.entities.Alumno;
+import org.universidadJPA.entities.BecaAlumno;
+import org.universidadJPA.entities.Cuota;
+import org.universidadJPA.entities.Inscripcion;
 import org.universidadJPA.entities.Usuario;
 import org.universidadJPA.exceptions.RecursoNoEncontradoException;
 import org.universidadJPA.exceptions.ReglaNegocioException;
@@ -15,10 +22,16 @@ import java.util.List;
 public final class AlumnoController extends ControllerGenerico<Alumno, DataAlumno> {
 
     private final DataUsuario usuarioDao;
+    private final DataInscripcion inscripcionDao;
+    private final DataBecaAlumno becaAlumnoDao;
+    private final DataCuota cuotaDao;
 
     public AlumnoController() {
         super(new DataAlumno());
         this.usuarioDao = new DataUsuario();
+        this.inscripcionDao = new DataInscripcion();
+        this.becaAlumnoDao = new DataBecaAlumno();
+        this.cuotaDao = new DataCuota();
     }
 
     @Override
@@ -70,6 +83,34 @@ public final class AlumnoController extends ControllerGenerico<Alumno, DataAlumn
         return super.update(existente);
     }
 
+    public Alumno findOneConUsuario(Alumno a) {
+        if (a == null || a.getDni() == null) {
+            throw new IllegalArgumentException("Debe indicar el DNI del alumno.");
+        }
+        return ((DataAlumno) dao).getByDniConUsuario(a);
+    }
+
+    /**
+     * Construye la vista consolidada del legajo de un alumno (alumno + inscripcion activa mas reciente
+     * + beca vigente a hoy + cuotas ordenadas por vencimiento ASC con sus pagos).
+     */
+    public AlumnoDetalleResponseDTO getDetalleLegajo(Alumno alumnoFiltro, boolean incluirVinculoUsuario) {
+        if (alumnoFiltro == null || alumnoFiltro.getDni() == null) {
+            throw new IllegalArgumentException("Debe indicar el DNI del alumno.");
+        }
+
+        Alumno alumno = ((DataAlumno) dao).getByDniConUsuario(alumnoFiltro);
+        if (alumno == null) {
+            throw new RecursoNoEncontradoException("No existe un alumno registrado con el DNI " + alumnoFiltro.getDni());
+        }
+
+        Inscripcion inscripcionActual = inscripcionDao.findActivaMasRecienteByAlumno(alumno);
+        BecaAlumno becaVigente = becaAlumnoDao.findByAlumnoAndFecha(alumno, LocalDate.now());
+        List<Cuota> cuotas = cuotaDao.getByAlumno(alumno);
+
+        return new AlumnoDetalleResponseDTO(alumno, incluirVinculoUsuario, inscripcionActual, becaVigente, cuotas);
+    }
+
     public Alumno asignarUsuario(Alumno alumnoFiltro, Usuario usuarioFiltro) {
         if (alumnoFiltro == null || alumnoFiltro.getDni() == null) {
             throw new IllegalArgumentException("Debe indicar el DNI del alumno.");
@@ -102,6 +143,17 @@ public final class AlumnoController extends ControllerGenerico<Alumno, DataAlumn
 
     public boolean perteneceAUsuario(Alumno alumno, Usuario usuario) {
         return ((DataAlumno) dao).perteneceAUsuario(alumno, usuario);
+    }
+
+    public List<Alumno> buscar(String q, String apellido) {
+        return ((DataAlumno) dao).buscar(q, apellido);
+    }
+
+    public PaginaDTO<Alumno> buscarPaginado(String q, String apellido, PageRequest paginacion) {
+        if (paginacion == null) {
+            throw new IllegalArgumentException("Debe indicar los parametros de paginacion.");
+        }
+        return ((DataAlumno) dao).buscarPaginado(q, apellido, paginacion);
     }
 
     public List<Alumno> getByApellido(Alumno a) {

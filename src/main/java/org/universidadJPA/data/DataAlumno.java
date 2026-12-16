@@ -7,6 +7,8 @@ import org.universidadJPA.dto.PaginaDTO;
 import org.universidadJPA.entities.Alumno;
 import org.universidadJPA.entities.Usuario;
 
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
@@ -21,32 +23,108 @@ public class DataAlumno extends DataGenerico<Alumno> {
         return "e.apellido ASC, e.nombre ASC, e.dni ASC";
     }
 
+    /**
+     * Recupera un alumno por DNI cargando opcionalmente su Usuario vinculado mediante LEFT JOIN FETCH
+     * para evitar LazyInitializationException al construir vistas de detalle.
+     */
+    public Alumno getByDniConUsuario(Alumno a) {
+        if (a == null || a.getDni() == null) {
+            throw new IllegalArgumentException("Debe indicar un DNI valido para realizar la busqueda.");
+        }
+        try (EntityManager em = EntityManagerUtil.getEntityManager()) {
+            List<Alumno> resultados = em.createQuery(
+                            "SELECT a FROM Alumno a LEFT JOIN FETCH a.usuario WHERE a.dni = :dni",
+                            Alumno.class
+                    )
+                    .setParameter("dni", a.getDni())
+                    .setMaxResults(1)
+                    .getResultList();
+            return resultados.isEmpty() ? null : resultados.getFirst();
+        } catch (Exception e) {
+            throw traducirErrorPersistencia(e, "Error al obtener Alumno por DNI con usuario");
+        }
+    }
+
+    public List<Alumno> buscar(String q, String apellido) {
+        List<String> condiciones = new ArrayList<>();
+        Map<String, Object> params = new LinkedHashMap<>();
+        construirFiltros(q, apellido, condiciones, params);
+
+        String where = condiciones.isEmpty() ? "" : " WHERE " + String.join(" AND ", condiciones);
+        try (EntityManager em = EntityManagerUtil.getEntityManager()) {
+            TypedQuery<Alumno> query = em.createQuery(
+                    "SELECT e FROM Alumno e" + where + " ORDER BY " + getDefaultOrderBy(),
+                    Alumno.class
+            );
+            params.forEach(query::setParameter);
+            return query.getResultList();
+        } catch (Exception e) {
+            throw traducirErrorPersistencia(e, "Error al buscar alumnos");
+        }
+    }
+
+    public PaginaDTO<Alumno> buscarPaginado(String q, String apellido, PageRequest paginacion) {
+        if (paginacion == null) {
+            throw new IllegalArgumentException("Debe indicar los parametros de paginacion.");
+        }
+        List<String> condiciones = new ArrayList<>();
+        Map<String, Object> params = new LinkedHashMap<>();
+        construirFiltros(q, apellido, condiciones, params);
+
+        String where = condiciones.isEmpty() ? "" : " WHERE " + String.join(" AND ", condiciones);
+        try (EntityManager em = EntityManagerUtil.getEntityManager()) {
+            TypedQuery<Long> countQuery = em.createQuery(
+                    "SELECT COUNT(e) FROM Alumno e" + where,
+                    Long.class
+            );
+            TypedQuery<Alumno> dataQuery = em.createQuery(
+                    "SELECT e FROM Alumno e" + where + " ORDER BY " + getDefaultOrderBy(),
+                    Alumno.class
+            );
+            for (Map.Entry<String, Object> entry : params.entrySet()) {
+                countQuery.setParameter(entry.getKey(), entry.getValue());
+                dataQuery.setParameter(entry.getKey(), entry.getValue());
+            }
+
+            Long total = countQuery.getSingleResult();
+            if (total == null || total == 0) {
+                return new PaginaDTO<>(List.of(), paginacion.getPage(), paginacion.getSize(), 0);
+            }
+
+            List<Alumno> items = dataQuery
+                    .setFirstResult(paginacion.getOffset())
+                    .setMaxResults(paginacion.getSize())
+                    .getResultList();
+
+            return new PaginaDTO<>(items, paginacion.getPage(), paginacion.getSize(), total);
+        } catch (Exception e) {
+            throw traducirErrorPersistencia(e, "Error al buscar alumnos paginado");
+        }
+    }
+
+    private void construirFiltros(String q, String apellido, List<String> condiciones, Map<String, Object> params) {
+        if (q != null && !q.isBlank()) {
+            condiciones.add("(LOWER(e.apellido) LIKE :q OR LOWER(e.nombre) LIKE :q OR CAST(e.dni AS string) LIKE :q)");
+            params.put("q", "%" + q.trim().toLowerCase() + "%");
+        }
+        if (apellido != null && !apellido.isBlank()) {
+            condiciones.add("LOWER(e.apellido) LIKE :apellido");
+            params.put("apellido", "%" + apellido.trim().toLowerCase() + "%");
+        }
+    }
+
     public List<Alumno> getByApellido(Alumno a) {
         if (a == null || a.getApellido() == null || a.getApellido().isBlank()) {
             throw new IllegalArgumentException("Debe ingresar un apellido valido para filtrar.");
         }
-        try (EntityManager em = EntityManagerUtil.getEntityManager()) {
-            String apellidoBuscado = a.getApellido().trim();
-            String jpql = "SELECT a FROM Alumno a WHERE a.apellido LIKE :apellido";
-            TypedQuery<Alumno> query = em.createQuery(jpql, Alumno.class);
-            query.setParameter("apellido", "%" + apellidoBuscado + "%");
-
-            return query.getResultList();
-        } catch (Exception e) {
-            throw traducirErrorPersistencia(e, "Error al buscar alumnos por apellido");
-        }
+        return buscar(null, a.getApellido());
     }
 
     public PaginaDTO<Alumno> getByApellidoPaginado(Alumno a, PageRequest paginacion) {
         if (a == null || a.getApellido() == null || a.getApellido().isBlank()) {
             throw new IllegalArgumentException("Debe ingresar un apellido valido para filtrar.");
         }
-        return ejecutarPaginado(
-                "LOWER(e.apellido) LIKE :apellido",
-                getDefaultOrderBy(),
-                Map.of("apellido", "%" + a.getApellido().trim().toLowerCase() + "%"),
-                paginacion
-        );
+        return buscarPaginado(null, a.getApellido(), paginacion);
     }
 
     /**
@@ -58,8 +136,7 @@ public class DataAlumno extends DataGenerico<Alumno> {
         if (usuario == null || usuario.getId() == null) {
             throw new IllegalArgumentException("Debe ingresar un usuario con ID valido.");
         }
-        EntityManager em = EntityManagerUtil.getEntityManager();
-        try {
+        try (EntityManager em = EntityManagerUtil.getEntityManager()) {
             String jpql = "SELECT a FROM Alumno a WHERE a.usuario.id = :usuarioId ORDER BY a.apellido ASC, a.nombre ASC, a.dni ASC";
             TypedQuery<Alumno> query = em.createQuery(jpql, Alumno.class);
             query.setParameter("usuarioId", usuario.getId());
@@ -67,10 +144,6 @@ public class DataAlumno extends DataGenerico<Alumno> {
             return query.getResultList();
         } catch (Exception e) {
             throw traducirErrorPersistencia(e, "Error al buscar alumnos por usuario");
-        } finally {
-            if (em.isOpen()) {
-                em.close();
-            }
         }
     }
 
@@ -87,8 +160,7 @@ public class DataAlumno extends DataGenerico<Alumno> {
         if (a == null || a.getDni() == null) {
             throw new IllegalArgumentException("Debe ingresar un alumno con DNI valido.");
         }
-        EntityManager em = EntityManagerUtil.getEntityManager();
-        try {
+        try (EntityManager em = EntityManagerUtil.getEntityManager()) {
             String jpql = "SELECT COUNT(a) FROM Alumno a WHERE a.usuario.id = :usuarioId AND a.dni = :dni";
             Long count = em.createQuery(jpql, Long.class)
                     .setParameter("usuarioId", u.getId())
@@ -97,10 +169,6 @@ public class DataAlumno extends DataGenerico<Alumno> {
             return count != null && count > 0;
         } catch (Exception e) {
             throw traducirErrorPersistencia(e, "Error al verificar pertenencia alumno-usuario");
-        } finally {
-            if (em.isOpen()) {
-                em.close();
-            }
         }
     }
 }

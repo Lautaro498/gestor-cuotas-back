@@ -26,8 +26,8 @@ import java.util.List;
 public class InscripcionServlet extends ServletGenerico<Inscripcion, InscripcionController> {
 
     private final CicloLectivoController cicloLectivoController;
+
     public InscripcionServlet() {
-        // Armamos la cascada de genéricos pasando la clase Inscripcion
         super(
                 new InscripcionController(),
                 Inscripcion.class
@@ -103,101 +103,106 @@ public class InscripcionServlet extends ServletGenerico<Inscripcion, Inscripcion
     @Override
     protected void doGet(HttpServletRequest req, HttpServletResponse resp) throws IOException {
         String pathInfo = req.getPathInfo();
-        String cicloIdParam = req.getParameter("cicloId");
-        String alumnoDniParam = req.getParameter("alumnoDni");
 
-        // Escenario específico 1: GET /api/inscripciones?cicloId=1[&page=1&size=20]
-        if ((pathInfo == null || "/".equals(pathInfo)) && cicloIdParam != null) {
-            if (!requerirRoles(req, resp, getRolesLecturaGlobal())) {
-                return;
-            }
+        if (pathInfo == null || "/".equals(pathInfo)) {
+            String cicloIdParam = req.getParameter("cicloId");
 
-            resp.setContentType("application/json");
-            resp.setCharacterEncoding("UTF-8");
-
-            try {
-                if (cicloIdParam.isBlank()) {
-                    throw new IllegalArgumentException("Debe ingresar el ID del ciclo lectivo solicitado.");
-                }
-
-                Integer id = Integer.parseInt(cicloIdParam.trim());
-
-                CicloLectivo cl = new CicloLectivo();
-                cl.setId(id);
-
-                PageRequest paginacion = extraerPaginacion(req);
-                if (paginacion != null) {
-                    PaginaDTO<Inscripcion> pagina = controller.getInscripcionesByCicloLectivoPaginado(cl, paginacion);
-
-                    CicloLectivo cicloHidratado = cicloLectivoController.findOne(cl);
-                    if (cicloHidratado == null) {
-                        throw new RecursoNoEncontradoException("El ciclo lectivo solicitado no existe.");
-                    }
-
-                    InscripcionesPorCicloPaginadoDTO respuesta = new InscripcionesPorCicloPaginadoDTO(cicloHidratado, pagina);
-
-                    resp.setStatus(HttpServletResponse.SC_OK);
-                    resp.getWriter().print(gson.toJson(respuesta));
-                } else {
-                    List<Inscripcion> inscripciones = controller.getInscripcionesByCicloLectivo(cl);
-
-                    CicloLectivo cicloHidratado = cicloLectivoController.findOne(cl);
-                    if (cicloHidratado == null) {
-                        throw new RecursoNoEncontradoException("El ciclo lectivo solicitado no existe.");
-                    }
-
-                    InscripcionesPorCicloDTO respuesta = new InscripcionesPorCicloDTO(cicloHidratado, inscripciones);
-
-                    resp.setStatus(HttpServletResponse.SC_OK);
-                    resp.getWriter().print(gson.toJson(respuesta));
-                }
-
-            } catch (Exception e) {
-                HttpErrorUtil.manejarExcepcion(req, resp, e);
-            }
-            return;
-        }
-
-        // Escenario específico 2: GET /api/inscripciones?alumnoDni=42150321[&page=1&size=20]
-        if ((pathInfo == null || "/".equals(pathInfo)) && alumnoDniParam != null) {
-            resp.setContentType("application/json");
-            resp.setCharacterEncoding("UTF-8");
-
-            try {
-                if (alumnoDniParam.isBlank()) {
-                    throw new IllegalArgumentException("Debe ingresar el DNI del alumno.");
-                }
-
-                Integer dni = Integer.parseInt(alumnoDniParam.trim());
-
-                // Anti-IDOR: ALUMNO_PADRE solo puede ver inscripciones de sus hijos vinculados
-                if (!verificarAccesoAAlumno(req, resp, dni)) {
+            // Escenario específico 1 (intacto): GET /api/inscripciones?cicloId=1[&page=1&size=20]
+            if (cicloIdParam != null) {
+                if (!requerirRoles(req, resp, getRolesLecturaGlobal())) {
                     return;
                 }
 
-                Alumno alumnoFiltro = new Alumno();
-                alumnoFiltro.setDni(dni);
+                resp.setContentType("application/json");
+                resp.setCharacterEncoding("UTF-8");
+
+                try {
+                    if (cicloIdParam.isBlank()) {
+                        throw new IllegalArgumentException("Debe ingresar el ID del ciclo lectivo solicitado.");
+                    }
+
+                    Integer id = Integer.parseInt(cicloIdParam.trim());
+
+                    CicloLectivo cl = new CicloLectivo();
+                    cl.setId(id);
+
+                    PageRequest paginacion = extraerPaginacion(req);
+                    if (paginacion != null) {
+                        PaginaDTO<Inscripcion> pagina = controller.getInscripcionesByCicloLectivoPaginado(cl, paginacion);
+
+                        CicloLectivo cicloHidratado = cicloLectivoController.findOne(cl);
+                        if (cicloHidratado == null) {
+                            throw new RecursoNoEncontradoException("El ciclo lectivo solicitado no existe.");
+                        }
+
+                        InscripcionesPorCicloPaginadoDTO respuesta = new InscripcionesPorCicloPaginadoDTO(cicloHidratado, pagina);
+
+                        resp.setStatus(HttpServletResponse.SC_OK);
+                        resp.getWriter().print(gson.toJson(respuesta));
+                    } else {
+                        List<Inscripcion> inscripciones = controller.getInscripcionesByCicloLectivo(cl);
+
+                        CicloLectivo cicloHidratado = cicloLectivoController.findOne(cl);
+                        if (cicloHidratado == null) {
+                            throw new RecursoNoEncontradoException("El ciclo lectivo solicitado no existe.");
+                        }
+
+                        InscripcionesPorCicloDTO respuesta = new InscripcionesPorCicloDTO(cicloHidratado, inscripciones);
+
+                        resp.setStatus(HttpServletResponse.SC_OK);
+                        resp.getWriter().print(gson.toJson(respuesta));
+                    }
+
+                } catch (Exception e) {
+                    HttpErrorUtil.manejarExcepcion(req, resp, e);
+                }
+                return;
+            }
+
+            // Escenario 2: GET /api/inscripciones[?alumnoDni=&anio=&activo=&page=&size=]
+            String alumnoDniParam = req.getParameter("alumnoDni");
+            if (alumnoDniParam == null) {
+                if (!requerirRoles(req, resp, getRolesLecturaGlobal())) {
+                    return;
+                }
+            }
+
+            resp.setContentType("application/json");
+            resp.setCharacterEncoding("UTF-8");
+
+            try {
+                Integer alumnoDni = parseParamIntOpcional(req, "alumnoDni");
+                if (alumnoDni != null) {
+                    // Anti-IDOR: ALUMNO_PADRE solo puede ver inscripciones de sus hijos vinculados
+                    if (!verificarAccesoAAlumno(req, resp, alumnoDni)) {
+                        return;
+                    }
+                }
+
+                Integer anio = parseParamIntOpcional(req, "anio");
+                Boolean activo = parseParamBooleanOpcional(req, "activo");
 
                 PageRequest paginacion = extraerPaginacion(req);
                 if (paginacion != null) {
-                    PaginaDTO<?> pagina = controller.getInscripcionesByAlumnoPaginado(alumnoFiltro, paginacion)
+                    PaginaDTO<?> pagina = controller
+                            .buscarInscripcionesPaginado(alumnoDni, anio, activo, paginacion)
                             .map(this::toResponse);
 
                     resp.setStatus(HttpServletResponse.SC_OK);
                     resp.getWriter().print(gson.toJson(pagina));
                 } else {
-                    List<Inscripcion> inscripciones = controller.getInscripcionesByAlumno(alumnoFiltro);
+                    List<Inscripcion> inscripciones = controller.buscarInscripciones(alumnoDni, anio, activo);
 
                     resp.setStatus(HttpServletResponse.SC_OK);
                     resp.getWriter().print(gson.toJson(toResponseList(inscripciones)));
                 }
-
             } catch (Exception e) {
                 HttpErrorUtil.manejarExcepcion(req, resp, e);
             }
             return;
         }
 
+        // Escenario individual: GET /api/inscripciones/{id} (Anti-IDOR + 404)
         super.doGet(req, resp);
     }
 }

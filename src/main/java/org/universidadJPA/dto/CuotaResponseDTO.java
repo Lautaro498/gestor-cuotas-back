@@ -2,9 +2,12 @@ package org.universidadJPA.dto;
 
 import com.google.gson.annotations.Expose;
 import org.universidadJPA.entities.Alumno;
+import org.universidadJPA.entities.AnioLectivo;
+import org.universidadJPA.entities.Beca;
 import org.universidadJPA.entities.BecaAlumno;
 import org.universidadJPA.entities.CicloLectivo;
 import org.universidadJPA.entities.Cuota;
+import org.universidadJPA.entities.Curso;
 import org.universidadJPA.entities.Inscripcion;
 import org.universidadJPA.entities.Pago;
 
@@ -33,7 +36,19 @@ public class CuotaResponseDTO {
     private Integer cicloLectivoId;
 
     @Expose
+    private Integer anio;
+
+    @Expose
+    private Integer nivel;
+
+    @Expose
+    private Integer division;
+
+    @Expose
     private Integer becaAlumnoId;
+
+    @Expose
+    private String becaTipo;
 
     @Expose
     private Integer mes;
@@ -94,21 +109,33 @@ public class CuotaResponseDTO {
             Alumno alumno = inscripcion.getAlumno();
             if (alumno != null) {
                 this.alumnoDni = alumno.getDni();
-                String nombre = alumno.getNombre() != null ? alumno.getNombre() : "";
-                String apellido = alumno.getApellido() != null ? alumno.getApellido() : "";
-                String nombreCompleto = (nombre + " " + apellido).trim();
-                this.nombreAlumno = nombreCompleto.isEmpty() ? null : nombreCompleto;
+                this.nombreAlumno = DtoFormatUtil.formatearNombreAlumno(alumno);
             }
 
             CicloLectivo ciclo = inscripcion.getCicloLectivo();
             if (ciclo != null) {
                 this.cicloLectivoId = ciclo.getId();
+
+                AnioLectivo anioLectivo = ciclo.getAnioLectivo();
+                if (anioLectivo != null) {
+                    this.anio = anioLectivo.getAnio();
+                }
+
+                Curso curso = ciclo.getCurso();
+                if (curso != null) {
+                    this.nivel = curso.getNivel();
+                    this.division = curso.getDivision();
+                }
             }
         }
 
         BecaAlumno becaAlumno = cuota.getBecaAlumno();
         if (becaAlumno != null) {
             this.becaAlumnoId = becaAlumno.getId();
+            Beca beca = becaAlumno.getBeca();
+            if (beca != null) {
+                this.becaTipo = beca.getTipo();
+            }
         }
 
         Set<Pago> pagosRealizados = cuota.getPagos();
@@ -162,12 +189,44 @@ public class CuotaResponseDTO {
         this.cicloLectivoId = cicloLectivoId;
     }
 
+    public Integer getAnio() {
+        return anio;
+    }
+
+    public void setAnio(Integer anio) {
+        this.anio = anio;
+    }
+
+    public Integer getNivel() {
+        return nivel;
+    }
+
+    public void setNivel(Integer nivel) {
+        this.nivel = nivel;
+    }
+
+    public Integer getDivision() {
+        return division;
+    }
+
+    public void setDivision(Integer division) {
+        this.division = division;
+    }
+
     public Integer getBecaAlumnoId() {
         return becaAlumnoId;
     }
 
     public void setBecaAlumnoId(Integer becaAlumnoId) {
         this.becaAlumnoId = becaAlumnoId;
+    }
+
+    public String getBecaTipo() {
+        return becaTipo;
+    }
+
+    public void setBecaTipo(String becaTipo) {
+        this.becaTipo = becaTipo;
     }
 
     public Integer getMes() {

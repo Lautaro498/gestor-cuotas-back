@@ -63,6 +63,16 @@ GET {{baseUrl}}/alumnos?apellido=messi&page=1&size=10
 Authorization: Bearer {{director_token}}
 Accept: application/json
 
+### 6.1 Buscar alumnos por q (apellido, nombre o DNI parcial) paginado
+GET {{baseUrl}}/alumnos?q=4098&page=1&size=10
+Authorization: Bearer {{director_token}}
+Accept: application/json
+
+### 6.2 Obtener legajo consolidado del alumno (alumno + inscripcionActual + becaVigente + cuotas)
+GET {{baseUrl}}/alumnos/{{dniAlumno}}/detalle
+Authorization: Bearer {{director_token}}
+Accept: application/json
+
 ### 7. Actualizar un alumno existente (por DNI)
 PUT {{baseUrl}}/alumnos
 Authorization: Bearer {{director_token}}

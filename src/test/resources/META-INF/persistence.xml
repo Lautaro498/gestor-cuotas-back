@@ -1,0 +1,25 @@
+<persistence xmlns="https://jakarta.ee/xml/ns/persistence" version="3.0">
+    <persistence-unit name="UniversidadTestPU">
+        <provider>org.hibernate.jpa.HibernatePersistenceProvider</provider>
+
+        <class>org.universidadJPA.entities.Alumno</class>
+        <class>org.universidadJPA.entities.AnioLectivo</class>
+        <class>org.universidadJPA.entities.Beca</class>
+        <class>org.universidadJPA.entities.BecaAlumno</class>
+        <class>org.universidadJPA.entities.CicloLectivo</class>
+        <class>org.universidadJPA.entities.Cuota</class>
+        <class>org.universidadJPA.entities.Curso</class>
+        <class>org.universidadJPA.entities.Inscripcion</class>
+        <class>org.universidadJPA.entities.Pago</class>
+        <class>org.universidadJPA.entities.Usuario</class>
+
+        <properties>
+            <property name="jakarta.persistence.jdbc.driver" value="org.sqlite.JDBC"/>
+            <property name="jakarta.persistence.jdbc.url" value="jdbc:sqlite:target/test-universidad.db?foreign_keys=on"/>
+            <property name="hibernate.dialect" value="org.hibernate.community.dialect.SQLiteDialect"/>
+            <property name="hibernate.connection.pool_size" value="1"/>
+            <property name="hibernate.hbm2ddl.auto" value="create-drop"/>
+            <property name="hibernate.show_sql" value="false"/>
+        </properties>
+    </persistence-unit>
+</persistence>
