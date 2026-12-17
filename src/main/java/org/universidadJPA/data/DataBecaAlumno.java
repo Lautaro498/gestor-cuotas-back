@@ -115,7 +115,6 @@ public class DataBecaAlumno extends DataGenerico<BecaAlumno> {
                 jpql.append(" AND ba.fechaDesde <= :nuevaHasta");
             }
 
-            //noinspection JpaQlInspection,SqlSourceToSinkFlow
             var query = em.createQuery(jpql.toString(), Long.class)
                     .setParameter("dni", a.getDni())
                     .setParameter("nuevaDesde", nuevaDesde);

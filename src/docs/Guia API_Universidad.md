@@ -393,6 +393,11 @@ export interface Usuario {
   activo: boolean;
 }
 
+export interface AlumnoResumen {
+  dni: number;
+  nombre: string; // "Apellido, Nombre"
+}
+
 export interface CrearUsuarioRequest {
   email: string;
   password: string;
@@ -597,6 +602,7 @@ export interface VincularUsuarioAlumnoRequest {
 | `POST` | `/api/auth/login` | `LoginRequest` | `200` `LoginResponse` / `401` | Valida credenciales y `activo = true`; emite JWT firmado (expira en 8 horas). |
 | `GET` | `/api/usuarios` | Query opcional: `?page=1&size=20` | `200` `Usuario[]` \| `PaginaDTO<Usuario>` | Lista cuentas de usuario (paginado por `email ASC, id ASC`). |
 | `GET` | `/api/usuarios/{id}` | — | `200` `Usuario` / `404` | Obtiene un usuario por ID. |
+| `GET` | `/api/usuarios/{id}/alumnos` | — | `200` `AlumnoResumen[]` / `403` / `404` | Lista **solo `dni` y `nombre`** (`"Apellido, Nombre"`) de los alumnos vinculados a ese usuario, ordenados por apellido, nombre y DNI. Exclusivo para `DIRECTOR` y `SECRETARIO` (`403` para `ALUMNO_PADRE`). |
 | `POST` | `/api/usuarios` | `CrearUsuarioRequest` | `201` `Usuario` | Valida email único, hashea la contraseña y asigna `activo = true` por defecto. |
 | `PUT` | `/api/usuarios` | `Usuario` | `200` `Usuario` | Actualiza `email`, `rol` y `activo` preservando el `passwordHash` existente (`DIRECTOR` cualquier cuenta; `SECRETARIO` solo cuentas `ALUMNO_PADRE` sin escalar rol). |
 | `DELETE` | `/api/usuarios` | `{ "id": number }` | `200` `MensajeResponse` | Enviar ID en el body (`DIRECTOR` cualquier cuenta; `SECRETARIO` solo cuentas `ALUMNO_PADRE`; se recomienda desactivar con `PUT` `activo: false` si tiene alumnos asociados). |
@@ -645,7 +651,7 @@ export const authInterceptor: HttpInterceptorFn = (req, next) => {
 | :--- | :--- | :--- | :--- |
 | `POST /api/auth/login` | Público | Público | Público |
 | **Catálogos** (`/api/cursos`, `/api/anioslectivos`, `/api/ciclos`, `/api/becas`) | `GET`, `POST`, `PUT`, `DELETE` | Solo `GET` | Solo `GET` |
-| **Usuarios** (`/api/usuarios`, `/api/usuarios/{id}`) | `GET`, `POST`, `PUT`, `DELETE` (todos los roles) | `GET` (todos); `POST`/`PUT`/`DELETE` **solo sobre `ALUMNO_PADRE`** (sin escalar rol) | Denegado (`403`) |
+| **Usuarios** (`/api/usuarios`, `/api/usuarios/{id}`, `/api/usuarios/{id}/alumnos`) | `GET`, `POST`, `PUT`, `DELETE` (todos los roles) | `GET` (todos, incluido `/{id}/alumnos`); `POST`/`PUT`/`DELETE` **solo sobre `ALUMNO_PADRE`** (sin escalar rol) | Denegado (`403`) |
 | **Alumnos** (`GET /api/alumnos`, `?q`, `?apellido`, `POST`, `PUT`, `DELETE`, `PUT /{dni}/usuario`) | Permitido | Permitido | Denegado (`403`) |
 | `GET /api/alumnos/mis-alumnos` | Permitido (propios) | Permitido (propios) | Permitido (**sus hijos vinculados**) |
 | `GET /api/alumnos/{dni}` y `GET /api/alumnos/{dni}/detalle` | Permitido (con `usuarioId`/`usuarioEmail`) | Permitido (con `usuarioId`/`usuarioEmail`) | Solo si el `dni` le pertenece (**Anti-IDOR**, sin `usuarioId`/`usuarioEmail`) |

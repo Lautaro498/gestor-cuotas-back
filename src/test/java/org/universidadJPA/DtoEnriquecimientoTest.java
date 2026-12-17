@@ -7,6 +7,7 @@ import com.google.gson.JsonParser;
 import org.junit.jupiter.api.Test;
 import org.universidadJPA.dto.AlumnoDetalleResponseDTO;
 import org.universidadJPA.dto.AlumnoResponseDTO;
+import org.universidadJPA.dto.AlumnoResumenDTO;
 import org.universidadJPA.dto.BecaAlumnoResponseDTO;
 import org.universidadJPA.dto.CuotaResponseDTO;
 import org.universidadJPA.dto.DtoFormatUtil;
@@ -267,5 +268,24 @@ class DtoEnriquecimientoTest {
         assertEquals(0, new BigDecimal("420000.00").compareTo(jsonGlobal.get("totalBonificado").getAsBigDecimal()));
         assertEquals(0, new BigDecimal("3200000.00").compareTo(jsonGlobal.get("totalRecaudado").getAsBigDecimal()));
         assertEquals(0, new BigDecimal("1300000.00").compareTo(jsonGlobal.get("totalPendiente").getAsBigDecimal()));
+    }
+
+    @Test
+    void alumnoResumenExponeSoloDniYNombreFormateado() {
+        Alumno alumno = crearAlumnoDemo();
+        AlumnoResumenDTO dto = new AlumnoResumenDTO(alumno);
+
+        assertEquals(40123456, dto.getDni());
+        assertEquals("Perez, Juan", dto.getNombre());
+
+        JsonObject json = JsonParser.parseString(gson.toJson(dto)).getAsJsonObject();
+        assertEquals(2, json.size());
+        assertEquals(40123456, json.get("dni").getAsInt());
+        assertEquals("Perez, Juan", json.get("nombre").getAsString());
+        assertFalse(json.has("apellido"));
+        assertFalse(json.has("email"));
+        assertFalse(json.has("telefono"));
+        assertFalse(json.has("usuarioId"));
+        assertFalse(json.has("passwordHash"));
     }
 }

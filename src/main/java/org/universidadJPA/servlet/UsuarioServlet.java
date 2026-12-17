@@ -4,12 +4,15 @@ import jakarta.servlet.annotation.WebServlet;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import org.universidadJPA.controller.UsuarioController;
+import org.universidadJPA.dto.AlumnoResumenDTO;
 import org.universidadJPA.dto.CrearUsuarioDTO;
+import org.universidadJPA.entities.Alumno;
 import org.universidadJPA.entities.Rol;
 import org.universidadJPA.entities.Usuario;
 import org.universidadJPA.util.HttpErrorUtil;
 
 import java.io.IOException;
+import java.util.List;
 
 @WebServlet("/api/usuarios/*")
 public class UsuarioServlet extends ServletGenerico<Usuario, UsuarioController> {
@@ -31,6 +34,48 @@ public class UsuarioServlet extends ServletGenerico<Usuario, UsuarioController> 
     @Override
     protected Rol[] getRolesEscritura() {
         return new Rol[]{ Rol.DIRECTOR, Rol.SECRETARIO };
+    }
+
+    @Override
+    protected void doGet(HttpServletRequest req, HttpServletResponse resp) throws IOException {
+        String pathInfo = req.getPathInfo();
+
+        // GET /api/usuarios/{id}/alumnos -> solo DIRECTOR o SECRETARIO
+        if (pathInfo != null && (pathInfo.endsWith("/alumnos") || pathInfo.endsWith("/alumnos/"))) {
+            resp.setContentType("application/json");
+            resp.setCharacterEncoding("UTF-8");
+
+            if (!requerirRoles(req, resp, Rol.DIRECTOR, Rol.SECRETARIO)) {
+                return;
+            }
+
+            try {
+                String normalizado = pathInfo.endsWith("/")
+                        ? pathInfo.substring(0, pathInfo.length() - 1)
+                        : pathInfo;
+                String[] partes = normalizado.split("/");
+                if (partes.length != 3 || !"alumnos".equals(partes[2])) {
+                    throw new IllegalArgumentException("Ruta invalida. Use GET /api/usuarios/{id}/alumnos");
+                }
+
+                int usuarioId = Integer.parseInt(partes[1]);
+                Usuario usuarioFiltro = new Usuario();
+                usuarioFiltro.setId(usuarioId);
+
+                List<Alumno> alumnos = controller.getAlumnosVinculados(usuarioFiltro);
+                List<AlumnoResumenDTO> respuesta = alumnos.stream()
+                        .map(AlumnoResumenDTO::new)
+                        .toList();
+
+                resp.setStatus(HttpServletResponse.SC_OK);
+                resp.getWriter().print(gson.toJson(respuesta));
+            } catch (Exception e) {
+                HttpErrorUtil.manejarExcepcion(req, resp, e);
+            }
+            return;
+        }
+
+        super.doGet(req, resp);
     }
 
     @Override

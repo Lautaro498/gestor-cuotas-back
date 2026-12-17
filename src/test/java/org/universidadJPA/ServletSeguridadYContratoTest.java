@@ -16,6 +16,7 @@ import org.universidadJPA.servlet.AlumnoServlet;
 import org.universidadJPA.servlet.CuotaServlet;
 import org.universidadJPA.servlet.InscripcionServlet;
 import org.universidadJPA.servlet.PagoServlet;
+import org.universidadJPA.servlet.UsuarioServlet;
 
 import java.io.BufferedReader;
 import java.io.PrintWriter;
@@ -33,6 +34,7 @@ import static org.junit.jupiter.api.Assertions.*;
 class ServletSeguridadYContratoTest {
 
     private static Usuario usuarioPadre;
+    private static Usuario usuarioSinAlumnos;
     private static Cuota cuotaHijoReciente;
     private static Cuota cuotaHijoAntigua;
     private static Cuota cuotaAjena;
@@ -41,6 +43,7 @@ class ServletSeguridadYContratoTest {
     private static CuotaServlet cuotaServlet;
     private static PagoServlet pagoServlet;
     private static InscripcionServlet inscripcionServlet;
+    private static UsuarioServlet usuarioServlet;
 
     @BeforeAll
     static void setUp() {
@@ -51,6 +54,9 @@ class ServletSeguridadYContratoTest {
 
             usuarioPadre = new Usuario(null, "padre.seguridad@test.edu", Rol.ALUMNO_PADRE, "$2a$12$secret", true);
             em.persist(usuarioPadre);
+
+            usuarioSinAlumnos = new Usuario(null, "sin.hijos@test.edu", Rol.ALUMNO_PADRE, "$2a$12$secret2", true);
+            em.persist(usuarioSinAlumnos);
 
             Alumno hijo = new Alumno(30111222, "Mateo", "Ruiz", LocalDate.of(2009, 3, 10), "Dir A", "111", "mateo@test.edu");
             hijo.setUsuario(usuarioPadre);
@@ -102,6 +108,7 @@ class ServletSeguridadYContratoTest {
         cuotaServlet = new CuotaServlet();
         pagoServlet = new PagoServlet();
         inscripcionServlet = new InscripcionServlet();
+        usuarioServlet = new UsuarioServlet();
     }
 
     @AfterAll
@@ -380,5 +387,55 @@ class ServletSeguridadYContratoTest {
         assertEquals(2, first.get("division").getAsInt());
         assertEquals(105, first.get("salon").getAsInt());
         assertEquals("Preceptor Test", first.get("preceptor").getAsString());
+    }
+
+    @Test
+    void usuarioAlumnosVinculadosSoloDirectorYSecretario() throws Exception {
+        String rutaPadre = "/" + usuarioPadre.getId() + "/alumnos";
+
+        // DIRECTOR -> 200 OK con SOLO dni y nombre ("Apellido, Nombre")
+        MockResponse rDirector = ejecutarGet(usuarioServlet, rutaPadre, Map.of(), 1, Rol.DIRECTOR);
+        assertEquals(200, rDirector.status());
+        JsonArray arrDir = rDirector.json().getAsJsonArray();
+        assertEquals(1, arrDir.size());
+        JsonObject item = arrDir.get(0).getAsJsonObject();
+        assertEquals(2, item.size());
+        assertEquals(30111222, item.get("dni").getAsInt());
+        assertEquals("Ruiz, Mateo", item.get("nombre").getAsString());
+        assertFalse(item.has("email"));
+        assertFalse(item.has("apellido"));
+
+        // SECRETARIO (incluyendo barra final) -> 200 OK
+        MockResponse rSecretario = ejecutarGet(usuarioServlet, rutaPadre + "/", Map.of(), 2, Rol.SECRETARIO);
+        assertEquals(200, rSecretario.status());
+        assertEquals(1, rSecretario.json().getAsJsonArray().size());
+
+        // Usuario existente sin alumnos vinculados -> 200 OK con lista vacia
+        MockResponse rVacio = ejecutarGet(usuarioServlet, "/" + usuarioSinAlumnos.getId() + "/alumnos", Map.of(), 1, Rol.DIRECTOR);
+        assertEquals(200, rVacio.status());
+        assertEquals(0, rVacio.json().getAsJsonArray().size());
+
+        // ALUMNO_PADRE intentando consultar INCLUSO SU PROPIO ID -> 403 Forbidden
+        MockResponse rPadrePropio = ejecutarGet(usuarioServlet, rutaPadre, Map.of(), usuarioPadre.getId(), Rol.ALUMNO_PADRE);
+        assertEquals(403, rPadrePropio.status());
+
+        // ALUMNO_PADRE intentando consultar un ID inexistente -> 403 Forbidden (sin enumerar IDs)
+        MockResponse rPadreInexistente = ejecutarGet(usuarioServlet, "/99999/alumnos", Map.of(), usuarioPadre.getId(), Rol.ALUMNO_PADRE);
+        assertEquals(403, rPadreInexistente.status());
+
+        // Sin rol -> 403 Forbidden
+        MockResponse rSinRol = ejecutarGet(usuarioServlet, rutaPadre, Map.of(), null, null);
+        assertEquals(403, rSinRol.status());
+
+        // DIRECTOR consultando usuario inexistente -> 404 Not Found
+        MockResponse rNotFound = ejecutarGet(usuarioServlet, "/99999/alumnos", Map.of(), 1, Rol.DIRECTOR);
+        assertEquals(404, rNotFound.status());
+
+        // Ruta o ID invalido -> 400 Bad Request
+        MockResponse rIdInvalido = ejecutarGet(usuarioServlet, "/abc/alumnos", Map.of(), 1, Rol.DIRECTOR);
+        assertEquals(400, rIdInvalido.status());
+
+        MockResponse rRutaInvalida = ejecutarGet(usuarioServlet, "/1/extra/alumnos", Map.of(), 1, Rol.DIRECTOR);
+        assertEquals(400, rRutaInvalida.status());
     }
 }

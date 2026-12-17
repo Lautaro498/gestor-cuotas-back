@@ -150,6 +150,21 @@ GET {{baseUrl}}/usuarios
 Authorization: Bearer {{familia_token}}
 Accept: application/json
 
+### 3.3b DIRECTOR consulta alumnos vinculados a un usuario (solo dni y nombre) -> 200 OK
+GET {{baseUrl}}/usuarios/{{familiaId}}/alumnos
+Authorization: Bearer {{director_token}}
+Accept: application/json
+
+### 3.3c SECRETARIO consulta alumnos vinculados a un usuario (solo dni y nombre) -> 200 OK
+GET {{baseUrl}}/usuarios/{{familiaId}}/alumnos
+Authorization: Bearer {{secretario_token}}
+Accept: application/json
+
+### 3.3d ALUMNO_PADRE intenta consultar alumnos vinculados en /usuarios/{id}/alumnos -> 403 Forbidden
+GET {{baseUrl}}/usuarios/{{familiaId}}/alumnos
+Authorization: Bearer {{familia_token}}
+Accept: application/json
+
 ### 3.4 SECRETARIO intenta crear cuenta DIRECTOR -> 403 Forbidden
 POST {{baseUrl}}/usuarios
 Authorization: Bearer {{secretario_token}}

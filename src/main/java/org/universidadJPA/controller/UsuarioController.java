@@ -1,16 +1,23 @@
 package org.universidadJPA.controller;
 
+import org.universidadJPA.data.DataAlumno;
 import org.universidadJPA.data.DataUsuario;
+import org.universidadJPA.entities.Alumno;
 import org.universidadJPA.entities.Usuario;
 import org.universidadJPA.exceptions.AutenticacionException;
 import org.universidadJPA.exceptions.RecursoNoEncontradoException;
 import org.universidadJPA.exceptions.ReglaNegocioException;
 import org.universidadJPA.util.PasswordUtil;
 
+import java.util.List;
+
 public class UsuarioController extends ControllerGenerico<Usuario, DataUsuario> {
+
+    private final DataAlumno alumnoDao;
 
     public UsuarioController() {
         super(new DataUsuario());
+        this.alumnoDao = new DataAlumno();
     }
 
     public Usuario crearUsuario(Usuario u, String passwordPlano) {
@@ -116,5 +123,21 @@ public class UsuarioController extends ControllerGenerico<Usuario, DataUsuario> 
         }
 
         return usuarioEncontrado;
+    }
+
+    /**
+     * Devuelve los alumnos vinculados a un usuario existente (ordenados por apellido, nombre y DNI).
+     */
+    public List<Alumno> getAlumnosVinculados(Usuario usuario) {
+        if (usuario == null || usuario.getId() == null) {
+            throw new IllegalArgumentException("Debe indicar un ID de usuario valido.");
+        }
+
+        Usuario existente = dao.getById(usuario);
+        if (existente == null) {
+            throw new RecursoNoEncontradoException("No existe un usuario con el ID " + usuario.getId());
+        }
+
+        return alumnoDao.getByUsuarioId(existente);
     }
 }
