@@ -1,9 +1,11 @@
 package org.universidadJPA.controller;
 
 import org.universidadJPA.data.*;
+import org.universidadJPA.dto.CuotaConResumenPagos;
 import org.universidadJPA.dto.EstadoCuota;
 import org.universidadJPA.dto.PageRequest;
 import org.universidadJPA.dto.PaginaDTO;
+import org.universidadJPA.dto.ResumenCuotasDTO;
 import org.universidadJPA.entities.*;
 import org.universidadJPA.exceptions.RecursoNoEncontradoException;
 import org.universidadJPA.exceptions.ReglaNegocioException;
@@ -138,6 +140,40 @@ public class CuotaController extends ControllerGenerico<Cuota, DataCuota>{
         // Preserva pagos existentes en 'existente' y devuelve entidad completamente hidratada
         super.update(existente);
         return dao.getById(existente);
+    }
+
+    public List<CuotaConResumenPagos> buscarCuotasConResumen(
+            Integer alumnoDni,
+            Integer cicloId,
+            Integer mes,
+            EstadoCuota estado
+    ) {
+        validarFiltrosCuota(alumnoDni, mes);
+        return ((DataCuota) dao).buscarConResumen(alumnoDni, cicloId, mes, estado);
+    }
+
+    public PaginaDTO<CuotaConResumenPagos> buscarCuotasConResumenPaginado(
+            Integer alumnoDni,
+            Integer cicloId,
+            Integer mes,
+            EstadoCuota estado,
+            PageRequest paginacion
+    ) {
+        if (paginacion == null) {
+            throw new IllegalArgumentException("Debe indicar los parametros de paginacion.");
+        }
+        validarFiltrosCuota(alumnoDni, mes);
+        return ((DataCuota) dao).buscarConResumenPaginado(alumnoDni, cicloId, mes, estado, paginacion);
+    }
+
+    public ResumenCuotasDTO getResumenCuotas(
+            Integer alumnoDni,
+            Integer cicloId,
+            Integer mes,
+            EstadoCuota estado
+    ) {
+        validarFiltrosCuota(alumnoDni, mes);
+        return ((DataCuota) dao).getResumenGeneral(alumnoDni, cicloId, mes, estado);
     }
 
     public List<Cuota> buscarCuotas(Integer alumnoDni, Integer cicloId, Integer mes, EstadoCuota estado) {

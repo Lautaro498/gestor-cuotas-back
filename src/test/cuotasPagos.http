@@ -260,8 +260,13 @@ GET {{baseUrl}}/cuotas?page=1&size=10
 Authorization: Bearer {{director_token}}
 Accept: application/json
 
-### 4.9 Filtrar cuotas combinables (cicloId + mes + estado + paginacion)
-GET {{baseUrl}}/cuotas?cicloId=1&mes=7&estado=PENDIENTE&page=1&size=10
+### 4.9 Filtrar cuotas combinables (cicloId + mes + estado=IMPAGA + paginacion, sin array pagos)
+GET {{baseUrl}}/cuotas?cicloId=1&estado=IMPAGA&page=1&size=10
+Authorization: Bearer {{director_token}}
+Accept: application/json
+
+### 4.9.1 KPIs agregados de cuotas (GET /api/cuotas/resumen)
+GET {{baseUrl}}/cuotas/resumen?cicloId=1&estado=IMPAGA
 Authorization: Bearer {{director_token}}
 Accept: application/json
 

@@ -3,11 +3,7 @@ package org.universidadJPA.dto;
 import com.google.gson.annotations.Expose;
 import org.universidadJPA.entities.Alumno;
 import org.universidadJPA.entities.BecaAlumno;
-import org.universidadJPA.entities.Cuota;
 import org.universidadJPA.entities.Inscripcion;
-
-import java.util.ArrayList;
-import java.util.List;
 
 public class AlumnoDetalleResponseDTO {
 
@@ -21,10 +17,10 @@ public class AlumnoDetalleResponseDTO {
     private BecaAlumnoResponseDTO becaVigente;
 
     @Expose
-    private List<CuotaResponseDTO> cuotas;
+    private ResumenCuotasAlumnoDTO resumenCuotas;
 
     public AlumnoDetalleResponseDTO() {
-        this.cuotas = new ArrayList<>();
+        this.resumenCuotas = new ResumenCuotasAlumnoDTO();
     }
 
     public AlumnoDetalleResponseDTO(
@@ -32,14 +28,12 @@ public class AlumnoDetalleResponseDTO {
             boolean incluirVinculoUsuario,
             Inscripcion inscripcionActual,
             BecaAlumno becaVigente,
-            List<Cuota> cuotas
+            ResumenCuotasAlumnoDTO resumenCuotas
     ) {
         this.alumno = (alumno != null) ? new AlumnoResponseDTO(alumno, incluirVinculoUsuario) : null;
         this.inscripcionActual = (inscripcionActual != null) ? new InscripcionActualDTO(inscripcionActual) : null;
         this.becaVigente = (becaVigente != null) ? new BecaAlumnoResponseDTO(becaVigente) : null;
-        this.cuotas = (cuotas != null)
-                ? cuotas.stream().map(CuotaResponseDTO::new).toList()
-                : new ArrayList<>();
+        this.resumenCuotas = (resumenCuotas != null) ? resumenCuotas : new ResumenCuotasAlumnoDTO();
     }
 
     public AlumnoResponseDTO getAlumno() {
@@ -66,11 +60,11 @@ public class AlumnoDetalleResponseDTO {
         this.becaVigente = becaVigente;
     }
 
-    public List<CuotaResponseDTO> getCuotas() {
-        return cuotas;
+    public ResumenCuotasAlumnoDTO getResumenCuotas() {
+        return resumenCuotas;
     }
 
-    public void setCuotas(List<CuotaResponseDTO> cuotas) {
-        this.cuotas = cuotas;
+    public void setResumenCuotas(ResumenCuotasAlumnoDTO resumenCuotas) {
+        this.resumenCuotas = resumenCuotas;
     }
 }

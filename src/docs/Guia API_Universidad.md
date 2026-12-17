@@ -52,7 +52,7 @@ Este documento describe el contrato completo de la API backend (**UniversidadJPA
   * **Con `page` y/o `size`:** se devuelve `PaginaDTO<T>` (`data`, `page`, `size`, `totalElements`, `totalPages`). En `GET /api/inscripciones?cicloId={id}&page=...` se devuelve `InscripcionesPorCicloPaginadoDTO` (`cicloLectivo` + `inscripciones: PaginaDTO<InscripcionItemDTO>`).
   * **Excepción:** `GET /api/pagos?cuotaId={id}` devuelve siempre `PagosPorCuotaDTO` sin paginación.
   * **Errores de validación:** `page < 1`, `size < 1`, `size > 100`, enteros/booleanos/fechas ISO inválidos, `mes` fuera de `1..12`, `estado` desconocido o `fechaDesde > fechaHasta` devuelven `400 Bad Request` (`ErrorResponse`).
-  * **Ordenamiento determinístico por defecto:** `Alumno` (`apellido, nombre, dni ASC`), `Inscripcion` general / `?alumnoDni` / `?anio` / `?activo` (`fechaInscripcion, id DESC`), `Inscripcion?cicloId` (`alumno.apellido, alumno.nombre, id ASC`), `BecaAlumno` (`fechaDesde, id DESC`), `Cuota` general (`anioLectivo.anio, mes, id DESC`), `Cuota?alumnoDni` (`vencimiento, id ASC`), `Pago` (`fecha, id DESC`), resto (`id ASC`).
+  * **Ordenamiento determinístico por defecto:** `Alumno` (`apellido, nombre, dni ASC`), `Inscripcion` general / `?alumnoDni` / `?anio` / `?activo` (`fechaInscripcion, id DESC`), `Inscripcion?cicloId` (`alumno.apellido, alumno.nombre, id ASC`), `BecaAlumno` (`fechaDesde, id DESC`), `Cuota` general (`anioLectivo.anio, mes, id DESC`), `Cuota?alumnoDni` (`vencimiento, id DESC` — de más recientes a más antiguas), `Pago` (`fecha, id DESC`), resto (`id ASC`).
 
 ---
 
@@ -115,11 +115,20 @@ export interface InscripcionActualDTO {
   activo: boolean;
 }
 
+export interface ResumenCuotasAlumnoDTO {
+  totalCuotas: number;
+  cuotasPagas: number;
+  cuotasImpagas: number;
+  cuotasVencidas: number;
+  totalAbonado: number;
+  saldoTotalDeudor: number;
+}
+
 export interface AlumnoDetalleResponse {
   alumno: AlumnoResponse;
   inscripcionActual?: InscripcionActualDTO; // Omitido si no tiene inscripcion activa
   becaVigente?: BecaAlumnoResponse;         // Omitido si no tiene beca vigente hoy
-  cuotas: CuotaResponse[];                  // Ordenadas por vencimiento ASC, id ASC (con sus pagos)
+  resumenCuotas: ResumenCuotasAlumnoDTO;    // KPIs agregados en BD (las cuotas se paginan vía GET /api/cuotas?alumnoDni={dni}&page=1&size=10)
 }
 
 // --- Años Lectivos ---
@@ -319,6 +328,16 @@ export interface CuotaUpdateRequest {
 }
 
 export type EstadoCuota = 'PAGADA' | 'PENDIENTE' | 'VENCIDA' | 'PARCIAL';
+export type FiltroEstadoCuota = EstadoCuota | 'IMPAGA';
+
+export interface ResumenCuotasDTO {
+  totalCuotas: number;
+  cuotasPagas: number;
+  totalEmitido: number;    // Suma de importes finales emitidos (con descuento aplicado)
+  totalBonificado: number; // Suma de descuentos aplicados (importeBase - importe)
+  totalRecaudado: number;  // Suma de pagos imputados
+  totalPendiente: number;  // totalEmitido - totalRecaudado
+}
 
 export interface CuotaResponse {
   id: number;
@@ -338,10 +357,12 @@ export interface CuotaResponse {
   importe: number;             // Importe final con descuento aplicado
   totalPagado: number;         // Calculado: suma de pagos imputados
   saldoPendiente: number;      // Calculado: importe - totalPagado
+  cantidadPagos: number;       // Cantidad de pagos registrados para la cuota
+  estado: EstadoCuota;         // Derivado server-side: PAGADA | VENCIDA | PARCIAL | PENDIENTE
   vencimiento: string;         // "YYYY-MM-DD"
   codigoPago?: string;
   pagoCompleto: boolean;
-  pagos?: PagoItemDTO[];       // Presente si tiene pagos realizados (ordenados por fecha ASC)
+  pagos?: PagoItemDTO[];       // Omitido en listados (GET /api/cuotas); presente en GET /api/cuotas/{id} si tiene pagos. Cargar bajo demanda con GET /api/pagos?cuotaId={id}
 }
 
 export interface GenerarCuotasDTO {
@@ -397,7 +418,7 @@ export interface VincularUsuarioAlumnoRequest {
 | :--- | :--- | :--- | :--- | :--- |
 | `GET` | `/api/alumnos` | Query opcional: `?q=4012&apellido=Fer&page=1&size=20` | `200` `Alumno[]` \| `PaginaDTO<Alumno>` | `?q=` busca parcialmente (case-insensitive) por `apellido`, `nombre` o `dni`. `?apellido=` se mantiene retrocompatible. Nunca incluye `Usuario` en listados masivos. |
 | `GET` | `/api/alumnos/{dni}` | — | `200` `AlumnoResponse` / `403` / `404` | Busca por DNI. Para `DIRECTOR` y `SECRETARIO`, incluye `usuarioId` y `usuarioEmail` si está vinculado (omite si `null`, nunca expone `passwordHash`). |
-| `GET` | `/api/alumnos/{dni}/detalle` | — | `200` `AlumnoDetalleResponse` / `403` / `404` | **Legajo consolidado** (reemplaza 5 llamadas): devuelve `alumno` (con vínculo familiar para `DIRECTOR`/`SECRETARIO`), `inscripcionActual`, `becaVigente` a hoy y `cuotas` ordenadas por `vencimiento ASC, id ASC` con sus `pagos`. |
+| `GET` | `/api/alumnos/{dni}/detalle` | — | `200` `AlumnoDetalleResponse` / `403` / `404` | **Legajo consolidado liviano:** devuelve `alumno` (con vínculo familiar para `DIRECTOR`/`SECRETARIO`), `inscripcionActual`, `becaVigente` a hoy y `resumenCuotas` agregado en BD (sin traer la lista completa de cuotas ni pagos; consultar cuotas paginadas vía `GET /api/cuotas?alumnoDni={dni}&page=1&size=10`). |
 | `GET` | `/api/alumnos/mis-alumnos` | — | `200` `Alumno[]` / `401` | Devuelve los alumnos vinculados al usuario autenticado (`usuarioId` inyectado por `AuthFilter`). |
 | `POST` | `/api/alumnos` | `Alumno` | `201` `Alumno` | Valida DNI único. |
 | `PUT` | `/api/alumnos` | `Alumno` | `200` `Alumno` | Actualiza por DNI (preserva vínculo de usuario). |
@@ -439,33 +460,14 @@ export interface VincularUsuarioAlumnoRequest {
     "fechaDesde": "2026-03-01",
     "fechaHasta": "2026-12-31"
   },
-  "cuotas": [
-    {
-      "id": 101,
-      "inscripcionId": 12,
-      "alumnoDni": 40111222,
-      "nombreAlumno": "Gomez, Lucas",
-      "cicloLectivoId": 2,
-      "anio": 2026,
-      "nivel": 2,
-      "division": 1,
-      "becaAlumnoId": 4,
-      "becaTipo": "Merito Academico",
-      "mes": 3,
-      "importeBase": 40000.00,
-      "porcentajeDescuento": 25.00,
-      "montoDescuento": 10000.00,
-      "importe": 30000.00,
-      "totalPagado": 30000.00,
-      "saldoPendiente": 0.00,
-      "vencimiento": "2026-03-25",
-      "codigoPago": "40111222-3-2026",
-      "pagoCompleto": true,
-      "pagos": [
-        { "id": 50, "fecha": "2026-03-10", "formaPago": "TRANSFERENCIA", "importe": 30000.00 }
-      ]
-    }
-  ]
+  "resumenCuotas": {
+    "totalCuotas": 12,
+    "cuotasPagas": 8,
+    "cuotasImpagas": 4,
+    "cuotasVencidas": 1,
+    "totalAbonado": 240000.00,
+    "saldoTotalDeudor": 120000.00
+  }
 }
 ```
 
@@ -550,19 +552,21 @@ export interface VincularUsuarioAlumnoRequest {
 
 | Método | Ruta | Body / Query | Respuesta | Notas |
 | :--- | :--- | :--- | :--- | :--- |
-| `GET` | `/api/cuotas` | Query opcional combinable: `?cicloId=1&mes=3&estado=VENCIDA&page=1&size=20` | `200` `CuotaResponse[]` \| `PaginaDTO<CuotaResponse>` | Lista cuotas enriquecidas (`anio`, `nivel`, `division`, `becaTipo`, `nombreAlumno`, métricas y `pagos`). Filtros combinables: `cicloId`, `mes` (`1..12`), `estado` (`PAGADA` \| `PENDIENTE` \| `VENCIDA` \| `PARCIAL`). Paginación server-side en 2 pasos ordenada por `anioLectivo.anio DESC, mes DESC, id DESC`. |
-| `GET` | `/api/cuotas?alumnoDni={dni}` | Query `alumnoDni`, combinable con `?cicloId=&mes=&estado=&page=1&size=20` | `200` `CuotaResponse[]` \| `PaginaDTO<CuotaResponse>` | Cuotas de un alumno (con Anti-IDOR para `ALUMNO_PADRE`), ordenadas por `vencimiento ASC, id ASC`. |
-| `GET` | `/api/cuotas/{id}` | — | `200` `CuotaResponse` / `404` | Obtiene por ID. |
+| `GET` | `/api/cuotas` | Query opcional combinable: `?cicloId=1&mes=3&estado=IMPAGA&page=1&size=20` | `200` `CuotaResponse[]` \| `PaginaDTO<CuotaResponse>` | Listado liviano enriquecido (`anio`, `nivel`, `division`, `becaTipo`, `nombreAlumno`, `estado`, `cantidadPagos`, `totalPagado`, `saldoPendiente`) **sin array `pagos`** (consultar pagos bajo demanda con `GET /api/pagos?cuotaId={id}`). Filtros combinables: `cicloId`, `mes` (`1..12`), `estado` (`PAGADA` \| `PENDIENTE` \| `VENCIDA` \| `PARCIAL` \| `IMPAGA`). Orden: `anioLectivo.anio DESC, mes DESC, id DESC`. |
+| `GET` | `/api/cuotas?alumnoDni={dni}` | Query `alumnoDni`, combinable con `?cicloId=&mes=&estado=&page=1&size=20` | `200` `CuotaResponse[]` \| `PaginaDTO<CuotaResponse>` | Cuotas de un alumno (con Anti-IDOR para `ALUMNO_PADRE`), ordenadas por **`vencimiento DESC, id DESC`** (más recientes primero), sin array `pagos`. |
+| `GET` | `/api/cuotas/resumen` | Query opcional combinable: `?alumnoDni=&cicloId=&mes=&estado=` | `200` `ResumenCuotasDTO` | **KPIs agregados en BD** (`totalCuotas`, `cuotasPagas`, `totalEmitido`, `totalBonificado`, `totalRecaudado`, `totalPendiente`) sin cargar entidades en memoria. Mismas reglas RBAC + Anti-IDOR que `GET /api/cuotas`. |
+| `GET` | `/api/cuotas/{id}` | — | `200` `CuotaResponse` / `404` | Obtiene detalle puntual por ID (incluye `estado`, `cantidadPagos` y `pagos` si existen). |
 | `POST` | `/api/cuotas` | `CuotaRequest` | `201` `CuotaResponse` | Calcula automáticamente beca vigente e importe final. |
 | `POST` | `/api/cuotas/generar` | `GenerarCuotasDTO` | `201` `CuotaResponse[]` | **Generación masiva transaccional** (unificada con `CuotaResponse`, ver detalle abajo). |
 | `PUT` | `/api/cuotas` | `CuotaUpdateRequest` | `200` `CuotaResponse` | Actualiza cuota preservando pagos existentes. |
 | `DELETE` | `/api/cuotas` | `{ "id": number }` | `200` `MensajeResponse` | Enviar ID en el body. |
 
-#### Reglas del filtro `estado` en `GET /api/cuotas`
+#### Reglas de `estado` en `CuotaResponse` y filtros `?estado=` en `GET /api/cuotas` y `GET /api/cuotas/resumen`
 * `PAGADA`: `pagoCompleto = true`.
-* `PARCIAL`: `pagoCompleto = false` y la suma de pagos imputados es mayor a `0`.
-* `VENCIDA`: `pagoCompleto = false` y `vencimiento < hoy`.
-* `PENDIENTE`: `pagoCompleto = false` y `vencimiento >= hoy`.
+* `VENCIDA`: `pagoCompleto = false` y `vencimiento < hoy` (tiene precedencia sobre `PARCIAL`).
+* `PARCIAL`: `pagoCompleto = false`, `vencimiento >= hoy` y `totalPagado > 0`.
+* `PENDIENTE`: `pagoCompleto = false`, `vencimiento >= hoy` y `totalPagado = 0`.
+* `IMPAGA` *(solo filtro de consulta)*: `pagoCompleto = false` (incluye `PENDIENTE`, `PARCIAL` y `VENCIDA`).
 * Cualquier otro valor de `estado` o `mes` fuera de `1..12` devuelve `400 Bad Request`.
 
 #### Reglas de `POST /api/cuotas/generar`
@@ -649,7 +653,7 @@ export const authInterceptor: HttpInterceptorFn = (req, next) => {
 | `GET /api/inscripciones?alumnoDni={dni}` (con `?anio`/`?activo` opcionales) y `GET /api/inscripciones/{id}` | Permitido | Permitido | Solo si el alumno le pertenece (**Anti-IDOR**) |
 | **BecaAlumno** (`GET` global, `POST`, `PUT`, `DELETE`) | Permitido | Permitido | Denegado (`403`) |
 | `GET /api/becaalumno?alumnoDni={dni}` y `GET /api/becaalumno/{id}` | Permitido | Permitido | Solo si el alumno le pertenece (**Anti-IDOR**) |
-| **Cuotas** (`GET` global, `?cicloId`, `?mes`, `?estado`, `POST`, `POST /generar`, `PUT`, `DELETE`) | Permitido | Permitido | Denegado (`403`) |
-| `GET /api/cuotas?alumnoDni={dni}` (con `?cicloId`/`?mes`/`?estado` opcionales) y `GET /api/cuotas/{id}` | Permitido | Permitido | Solo si el alumno le pertenece (**Anti-IDOR**) |
+| **Cuotas** (`GET` global, `GET /api/cuotas/resumen` global, `?cicloId`, `?mes`, `?estado`, `POST`, `POST /generar`, `PUT`, `DELETE`) | Permitido | Permitido | Denegado (`403`) |
+| `GET /api/cuotas?alumnoDni={dni}`, `GET /api/cuotas/resumen?alumnoDni={dni}` (con `?cicloId`/`?mes`/`?estado` opcionales) y `GET /api/cuotas/{id}` | Permitido | Permitido | Solo si el alumno le pertenece (**Anti-IDOR**) |
 | **Pagos** (`GET` global, `?formaPago`, `?fechaDesde`, `?fechaHasta`, `POST`; `PUT`/`DELETE` bloqueados) | Permitido | Permitido | Denegado (`403`) |
 | `GET /api/pagos?cuotaId={id}` y `GET /api/pagos/{id}` | Permitido | Permitido | Solo si la cuota pertenece a un hijo vinculado (**Anti-IDOR**) |

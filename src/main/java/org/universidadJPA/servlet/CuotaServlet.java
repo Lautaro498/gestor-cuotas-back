@@ -4,11 +4,13 @@ import jakarta.servlet.annotation.WebServlet;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import org.universidadJPA.controller.CuotaController;
+import org.universidadJPA.dto.CuotaConResumenPagos;
 import org.universidadJPA.dto.CuotaResponseDTO;
 import org.universidadJPA.dto.EstadoCuota;
 import org.universidadJPA.dto.GenerarCuotasDTO;
 import org.universidadJPA.dto.PageRequest;
 import org.universidadJPA.dto.PaginaDTO;
+import org.universidadJPA.dto.ResumenCuotasDTO;
 import org.universidadJPA.entities.*;
 import org.universidadJPA.util.HttpErrorUtil;
 
@@ -45,11 +47,53 @@ public class CuotaServlet extends ServletGenerico<Cuota, CuotaController> {
         return entidad != null ? new CuotaResponseDTO(entidad) : null;
     }
 
+    private CuotaResponseDTO toListadoResponse(CuotaConResumenPagos item) {
+        if (item == null || item.cuota() == null) {
+            return null;
+        }
+        return new CuotaResponseDTO(item.cuota(), item.totalPagado(), item.cantidadPagos());
+    }
+
     @Override
     protected void doGet(HttpServletRequest req, HttpServletResponse resp) throws IOException {
         String pathInfo = req.getPathInfo();
 
-        // Escenario de coleccion: GET /api/cuotas[?alumnoDni=&cicloId=&mes=&estado=&page=&size=]
+        // Escenario KPIs agregados: GET /api/cuotas/resumen[?alumnoDni=&cicloId=&mes=&estado=]
+        if ("/resumen".equals(pathInfo) || "/resumen/".equals(pathInfo)) {
+            resp.setContentType("application/json");
+            resp.setCharacterEncoding("UTF-8");
+
+            String dniParam = req.getParameter("alumnoDni");
+            if (dniParam == null) {
+                if (!requerirRoles(req, resp, getRolesLecturaGlobal())) {
+                    return;
+                }
+            }
+
+            try {
+                Integer alumnoDni = parseParamIntOpcional(req, "alumnoDni");
+                if (alumnoDni != null) {
+                    if (!verificarAccesoAAlumno(req, resp, alumnoDni)) {
+                        return;
+                    }
+                }
+
+                Integer cicloId = parseParamIntOpcional(req, "cicloId");
+                Integer mes = parseParamIntOpcional(req, "mes");
+                String estadoParam = req.getParameter("estado");
+                EstadoCuota estado = (estadoParam != null) ? EstadoCuota.fromParam(estadoParam) : null;
+
+                ResumenCuotasDTO resumen = controller.getResumenCuotas(alumnoDni, cicloId, mes, estado);
+
+                resp.setStatus(HttpServletResponse.SC_OK);
+                resp.getWriter().print(gson.toJson(resumen));
+            } catch (Exception e) {
+                HttpErrorUtil.manejarExcepcion(req, resp, e);
+            }
+            return;
+        }
+
+        // Escenario de coleccion liviana (sin array pagos): GET /api/cuotas[?alumnoDni=&cicloId=&mes=&estado=&page=&size=]
         if (pathInfo == null || "/".equals(pathInfo)) {
             resp.setContentType("application/json");
             resp.setCharacterEncoding("UTF-8");
@@ -80,16 +124,20 @@ public class CuotaServlet extends ServletGenerico<Cuota, CuotaController> {
                 PageRequest paginacion = extraerPaginacion(req);
                 if (paginacion != null) {
                     PaginaDTO<?> pagina = controller
-                            .buscarCuotasPaginado(alumnoDni, cicloId, mes, estado, paginacion)
-                            .map(this::toResponse);
+                            .buscarCuotasConResumenPaginado(alumnoDni, cicloId, mes, estado, paginacion)
+                            .map(this::toListadoResponse);
 
                     resp.setStatus(HttpServletResponse.SC_OK);
                     resp.getWriter().print(gson.toJson(pagina));
                 } else {
-                    List<Cuota> cuotas = controller.buscarCuotas(alumnoDni, cicloId, mes, estado);
+                    List<CuotaResponseDTO> cuotas = controller
+                            .buscarCuotasConResumen(alumnoDni, cicloId, mes, estado)
+                            .stream()
+                            .map(this::toListadoResponse)
+                            .toList();
 
                     resp.setStatus(HttpServletResponse.SC_OK);
-                    resp.getWriter().print(gson.toJson(toResponseList(cuotas)));
+                    resp.getWriter().print(gson.toJson(cuotas));
                 }
             } catch (Exception e) {
                 HttpErrorUtil.manejarExcepcion(req, resp, e);
@@ -97,7 +145,7 @@ public class CuotaServlet extends ServletGenerico<Cuota, CuotaController> {
             return;
         }
 
-        // Escenario individual: GET /api/cuotas/{id} (Anti-IDOR + 404)
+        // Escenario individual: GET /api/cuotas/{id} (Anti-IDOR + 404 + mantiene pagos, estado y cantidadPagos)
         super.doGet(req, resp);
     }
 

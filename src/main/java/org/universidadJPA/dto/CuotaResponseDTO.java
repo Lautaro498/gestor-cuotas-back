@@ -72,6 +72,12 @@ public class CuotaResponseDTO {
     private BigDecimal saldoPendiente;
 
     @Expose
+    private Integer cantidadPagos;
+
+    @Expose
+    private String estado;
+
+    @Expose
     private LocalDate vencimiento;
 
     @Expose
@@ -86,18 +92,62 @@ public class CuotaResponseDTO {
     public CuotaResponseDTO() {
     }
 
+    /**
+     * Constructor optimizado para listados de cuotas: usa los agregados (totalPagado, cantidadPagos)
+     * calculados en BD sin tocar la coleccion LAZY cuota.getPagos() y deja pagos = null (omitido por Gson).
+     */
+    public CuotaResponseDTO(Cuota cuota, BigDecimal totalPagado, int cantidadPagos) {
+        if (cuota == null) {
+            return;
+        }
+        poblarDatosBase(cuota);
+
+        BigDecimal pagado = (totalPagado != null ? totalPagado : BigDecimal.ZERO).setScale(2, RoundingMode.HALF_UP);
+        this.totalPagado = pagado;
+        BigDecimal saldo = (cuota.getImporte() != null)
+                ? cuota.getImporte().subtract(pagado).setScale(2, RoundingMode.HALF_UP)
+                : BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP);
+        this.saldoPendiente = saldo;
+        this.cantidadPagos = cantidadPagos;
+        this.estado = EstadoCuota.calcularEstado(cuota.getPagoCompleto(), cuota.getVencimiento(), pagado).name();
+        this.pagos = null;
+    }
+
+    /**
+     * Constructor completo para operaciones puntuales (GET /{id}, POST, PUT, POST /generar)
+     * donde la coleccion pagos ya esta inicializada en memoria.
+     */
     public CuotaResponseDTO(Cuota cuota) {
         if (cuota == null) {
             return;
         }
+        poblarDatosBase(cuota);
+
+        BigDecimal pagado = cuota.getTotalPagado().setScale(2, RoundingMode.HALF_UP);
+        this.totalPagado = pagado;
+        this.saldoPendiente = cuota.getSaldoPendiente().setScale(2, RoundingMode.HALF_UP);
+
+        Set<Pago> pagosRealizados = cuota.getPagos();
+        this.cantidadPagos = (pagosRealizados != null) ? pagosRealizados.size() : 0;
+        this.estado = EstadoCuota.calcularEstado(cuota.getPagoCompleto(), cuota.getVencimiento(), pagado).name();
+
+        if (pagosRealizados != null && !pagosRealizados.isEmpty()) {
+            this.pagos = pagosRealizados.stream()
+                    .sorted(Comparator
+                            .comparing(Pago::getFecha, Comparator.nullsLast(Comparator.naturalOrder()))
+                            .thenComparing(Pago::getId, Comparator.nullsLast(Comparator.naturalOrder())))
+                    .map(PagoItemDTO::new)
+                    .toList();
+        }
+    }
+
+    private void poblarDatosBase(Cuota cuota) {
         this.id = cuota.getId();
         this.mes = cuota.getMes();
         this.importeBase = cuota.getImporteBase();
         this.porcentajeDescuento = cuota.getPorcentajeDescuento();
         this.montoDescuento = cuota.getMontoDescuento().setScale(2, RoundingMode.HALF_UP);
         this.importe = cuota.getImporte();
-        this.totalPagado = cuota.getTotalPagado().setScale(2, RoundingMode.HALF_UP);
-        this.saldoPendiente = cuota.getSaldoPendiente().setScale(2, RoundingMode.HALF_UP);
         this.vencimiento = cuota.getVencimiento();
         this.codigoPago = cuota.getCodigoPago();
         this.pagoCompleto = cuota.getPagoCompleto();
@@ -136,16 +186,6 @@ public class CuotaResponseDTO {
             if (beca != null) {
                 this.becaTipo = beca.getTipo();
             }
-        }
-
-        Set<Pago> pagosRealizados = cuota.getPagos();
-        if (pagosRealizados != null && !pagosRealizados.isEmpty()) {
-            this.pagos = pagosRealizados.stream()
-                    .sorted(Comparator
-                            .comparing(Pago::getFecha, Comparator.nullsLast(Comparator.naturalOrder()))
-                            .thenComparing(Pago::getId, Comparator.nullsLast(Comparator.naturalOrder())))
-                    .map(PagoItemDTO::new)
-                    .toList();
         }
     }
 
@@ -283,6 +323,22 @@ public class CuotaResponseDTO {
 
     public void setSaldoPendiente(BigDecimal saldoPendiente) {
         this.saldoPendiente = saldoPendiente;
+    }
+
+    public Integer getCantidadPagos() {
+        return cantidadPagos;
+    }
+
+    public void setCantidadPagos(Integer cantidadPagos) {
+        this.cantidadPagos = cantidadPagos;
+    }
+
+    public String getEstado() {
+        return estado;
+    }
+
+    public void setEstado(String estado) {
+        this.estado = estado;
     }
 
     public LocalDate getVencimiento() {

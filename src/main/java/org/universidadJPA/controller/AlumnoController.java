@@ -8,9 +8,9 @@ import org.universidadJPA.data.DataUsuario;
 import org.universidadJPA.dto.AlumnoDetalleResponseDTO;
 import org.universidadJPA.dto.PageRequest;
 import org.universidadJPA.dto.PaginaDTO;
+import org.universidadJPA.dto.ResumenCuotasAlumnoDTO;
 import org.universidadJPA.entities.Alumno;
 import org.universidadJPA.entities.BecaAlumno;
-import org.universidadJPA.entities.Cuota;
 import org.universidadJPA.entities.Inscripcion;
 import org.universidadJPA.entities.Usuario;
 import org.universidadJPA.exceptions.RecursoNoEncontradoException;
@@ -91,8 +91,8 @@ public final class AlumnoController extends ControllerGenerico<Alumno, DataAlumn
     }
 
     /**
-     * Construye la vista consolidada del legajo de un alumno (alumno + inscripcion activa mas reciente
-     * + beca vigente a hoy + cuotas ordenadas por vencimiento ASC con sus pagos).
+     * Construye la vista consolidada liviana del legajo de un alumno (alumno + inscripcion activa mas reciente
+     * + beca vigente a hoy + resumen agregado de cuotas sin cargar listas de cuotas ni pagos en memoria).
      */
     public AlumnoDetalleResponseDTO getDetalleLegajo(Alumno alumnoFiltro, boolean incluirVinculoUsuario) {
         if (alumnoFiltro == null || alumnoFiltro.getDni() == null) {
@@ -106,9 +106,9 @@ public final class AlumnoController extends ControllerGenerico<Alumno, DataAlumn
 
         Inscripcion inscripcionActual = inscripcionDao.findActivaMasRecienteByAlumno(alumno);
         BecaAlumno becaVigente = becaAlumnoDao.findByAlumnoAndFecha(alumno, LocalDate.now());
-        List<Cuota> cuotas = cuotaDao.getByAlumno(alumno);
+        ResumenCuotasAlumnoDTO resumenCuotas = cuotaDao.getResumenByAlumno(alumno);
 
-        return new AlumnoDetalleResponseDTO(alumno, incluirVinculoUsuario, inscripcionActual, becaVigente, cuotas);
+        return new AlumnoDetalleResponseDTO(alumno, incluirVinculoUsuario, inscripcionActual, becaVigente, resumenCuotas);
     }
 
     public Alumno asignarUsuario(Alumno alumnoFiltro, Usuario usuarioFiltro) {

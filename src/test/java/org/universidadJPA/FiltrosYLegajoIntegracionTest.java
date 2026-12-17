@@ -1,6 +1,7 @@
 package org.universidadJPA;
 
 import jakarta.persistence.EntityManager;
+import jakarta.persistence.Persistence;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
@@ -11,9 +12,13 @@ import org.universidadJPA.controller.InscripcionController;
 import org.universidadJPA.controller.PagoController;
 import org.universidadJPA.data.EntityManagerUtil;
 import org.universidadJPA.dto.AlumnoDetalleResponseDTO;
+import org.universidadJPA.dto.CuotaConResumenPagos;
+import org.universidadJPA.dto.CuotaResponseDTO;
 import org.universidadJPA.dto.EstadoCuota;
 import org.universidadJPA.dto.PageRequest;
 import org.universidadJPA.dto.PaginaDTO;
+import org.universidadJPA.dto.ResumenCuotasAlumnoDTO;
+import org.universidadJPA.dto.ResumenCuotasDTO;
 import org.universidadJPA.entities.*;
 import org.universidadJPA.exceptions.RecursoNoEncontradoException;
 
@@ -90,7 +95,6 @@ class FiltrosYLegajoIntegracionTest {
             em.persist(ciclo2026);
             em.persist(ciclo2027);
 
-            // Inscripcion 2025 activa (lista para probar migracion a 2027 para a3 y baja historica para a1)
             inscAlumno1_2025 = new Inscripcion();
             inscAlumno1_2025.setAlumno(a1);
             inscAlumno1_2025.setCicloLectivo(ciclo2025);
@@ -113,7 +117,6 @@ class FiltrosYLegajoIntegracionTest {
             inscAlumno2_2026.setActivo(true);
             em.persist(inscAlumno2_2026);
 
-            // Inscripcion activa en ciclo 2025 (ya finalizado) para probar migracion
             Inscripcion inscAlumno3_2025 = new Inscripcion();
             inscAlumno3_2025.setAlumno(a3);
             inscAlumno3_2025.setCicloLectivo(ciclo2025);
@@ -134,22 +137,28 @@ class FiltrosYLegajoIntegracionTest {
             becaVigenteA1.setFechaHasta(hoy.plusMonths(2));
             em.persist(becaVigenteA1);
 
-            // 4 cuotas con los 4 estados: PAGADA, PARCIAL, VENCIDA, PENDIENTE
+            // Cuota 1 (a1): PAGADA (base 40000, beca 25% -> bonificado 10000, importe 30000, pagado 30000)
             cuotaPagada = new Cuota(inscAlumno1_2026, 3, new BigDecimal("40000.00"), hoy.minusDays(40), "COD-PAGADA", becaVigenteA1, false);
             em.persist(cuotaPagada);
             Pago p1 = new Pago(cuotaPagada, hoy.minusDays(45), "TRANSFERENCIA", new BigDecimal("30000.00"));
             cuotaPagada.registrarNuevoPago(p1);
             em.persist(p1);
 
+            // Cuota 2 (a1): PARCIAL con 2 pagos (10000 + 5000 = 15000, saldo 25000) -> prueba agregacion sin doble conteo
             cuotaParcial = new Cuota(inscAlumno1_2026, 4, new BigDecimal("40000.00"), hoy.plusDays(10), "COD-PARCIAL", null, false);
             em.persist(cuotaParcial);
-            Pago p2 = new Pago(cuotaParcial, hoy.minusDays(5), "EFECTIVO", new BigDecimal("15000.00"));
-            cuotaParcial.registrarNuevoPago(p2);
-            em.persist(p2);
+            Pago p2a = new Pago(cuotaParcial, hoy.minusDays(6), "EFECTIVO", new BigDecimal("10000.00"));
+            cuotaParcial.registrarNuevoPago(p2a);
+            em.persist(p2a);
+            Pago p2b = new Pago(cuotaParcial, hoy.minusDays(5), "EFECTIVO", new BigDecimal("5000.00"));
+            cuotaParcial.registrarNuevoPago(p2b);
+            em.persist(p2b);
 
+            // Cuota 3 (a1): VENCIDA (importe 40000, pagado 0, saldo 40000)
             cuotaVencida = new Cuota(inscAlumno1_2026, 5, new BigDecimal("40000.00"), hoy.minusDays(10), "COD-VENCIDA", null, false);
             em.persist(cuotaVencida);
 
+            // Cuota 4 (a2): PENDIENTE (importe 45000, pagado 0, saldo 45000)
             cuotaPendiente = new Cuota(inscAlumno2_2026, 6, new BigDecimal("45000.00"), hoy.plusDays(30), "COD-PENDIENTE", null, false);
             em.persist(cuotaPendiente);
 
@@ -185,42 +194,89 @@ class FiltrosYLegajoIntegracionTest {
     }
 
     @Test
-    void cuotasFiltrosCombinablesYEstadosYPaginacionEnDosPasos() {
+    void cuotasFiltrosIncluyendoImpagaOrdenDescendenteYSinCargarPagosEnMemoria() {
         // Estado PAGADA
-        List<Cuota> pagadas = cuotaController.buscarCuotas(null, ciclo2026.getId(), null, EstadoCuota.PAGADA);
+        List<CuotaConResumenPagos> pagadas = cuotaController.buscarCuotasConResumen(null, ciclo2026.getId(), null, EstadoCuota.PAGADA);
         assertEquals(1, pagadas.size());
-        assertEquals(cuotaPagada.getId(), pagadas.getFirst().getId());
-        assertEquals("Merito Academico", pagadas.getFirst().getBecaAlumno().getBeca().getTipo());
-        assertEquals(1, pagadas.getFirst().getPagos().size());
+        assertEquals(cuotaPagada.getId(), pagadas.getFirst().cuota().getId());
+        assertEquals("Merito Academico", pagadas.getFirst().cuota().getBecaAlumno().getBeca().getTipo());
+        assertEquals(1, pagadas.getFirst().cantidadPagos());
+        assertFalse(Persistence.getPersistenceUtil().isLoaded(pagadas.getFirst().cuota(), "pagos"));
 
-        // Estado PARCIAL
-        List<Cuota> parciales = cuotaController.buscarCuotas(null, ciclo2026.getId(), null, EstadoCuota.PARCIAL);
+        // Estado PARCIAL (2 pagos parciales -> totalPagado=15000, cantidadPagos=2, pagos LAZY sin cargar)
+        List<CuotaConResumenPagos> parciales = cuotaController.buscarCuotasConResumen(null, ciclo2026.getId(), null, EstadoCuota.PARCIAL);
         assertEquals(1, parciales.size());
-        assertEquals(cuotaParcial.getId(), parciales.getFirst().getId());
+        assertEquals(cuotaParcial.getId(), parciales.getFirst().cuota().getId());
+        assertEquals(2, parciales.getFirst().cantidadPagos());
+        assertEquals(0, new BigDecimal("15000.00").compareTo(parciales.getFirst().totalPagado()));
+        assertFalse(Persistence.getPersistenceUtil().isLoaded(parciales.getFirst().cuota(), "pagos"));
 
         // Estado VENCIDA
-        List<Cuota> vencidas = cuotaController.buscarCuotas(null, ciclo2026.getId(), null, EstadoCuota.VENCIDA);
+        List<CuotaConResumenPagos> vencidas = cuotaController.buscarCuotasConResumen(null, ciclo2026.getId(), null, EstadoCuota.VENCIDA);
         assertEquals(1, vencidas.size());
-        assertEquals(cuotaVencida.getId(), vencidas.getFirst().getId());
+        assertEquals(cuotaVencida.getId(), vencidas.getFirst().cuota().getId());
 
-        // Estado PENDIENTE (cuotaParcial vence hoy+10 y cuotaPendiente vence hoy+30)
-        List<Cuota> pendientes = cuotaController.buscarCuotas(null, ciclo2026.getId(), 6, EstadoCuota.PENDIENTE);
+        // Estado PENDIENTE (solo cuotaPendiente, excluye cuotaParcial porque totalPagado > 0)
+        List<CuotaConResumenPagos> pendientes = cuotaController.buscarCuotasConResumen(null, ciclo2026.getId(), null, EstadoCuota.PENDIENTE);
         assertEquals(1, pendientes.size());
-        assertEquals(cuotaPendiente.getId(), pendientes.getFirst().getId());
+        assertEquals(cuotaPendiente.getId(), pendientes.getFirst().cuota().getId());
 
-        // Paginacion 2 pasos con coleccion pagos hidratada sin error ni perdida de orden
-        PaginaDTO<Cuota> pagina1 = cuotaController.buscarCuotasPaginado(40111222, null, null, null, new PageRequest(1, 2));
+        // Nuevo filtro IMPAGA (incluye PARCIAL + VENCIDA + PENDIENTE = 3 cuotas)
+        List<CuotaConResumenPagos> impagas = cuotaController.buscarCuotasConResumen(null, ciclo2026.getId(), null, EstadoCuota.IMPAGA);
+        assertEquals(3, impagas.size());
+
+        // Paginacion por alumno: orden DESC por vencimiento (parcial hoy+10, vencida hoy-10, pagada hoy-40)
+        PaginaDTO<CuotaConResumenPagos> pagina1 = cuotaController.buscarCuotasConResumenPaginado(
+                40111222, null, null, null, new PageRequest(1, 2)
+        );
         assertEquals(3, pagina1.getTotalElements());
         assertEquals(2, pagina1.getTotalPages());
         assertEquals(2, pagina1.getData().size());
-        // Orden para alumno: vencimiento ASC (pagada hoy-40, vencida hoy-10, parcial hoy+10)
-        assertEquals(cuotaPagada.getId(), pagina1.getData().get(0).getId());
-        assertEquals(cuotaVencida.getId(), pagina1.getData().get(1).getId());
-        assertEquals(1, pagina1.getData().get(0).getPagos().size());
+        assertEquals(cuotaParcial.getId(), pagina1.getData().get(0).cuota().getId());
+        assertEquals(cuotaVencida.getId(), pagina1.getData().get(1).cuota().getId());
+        assertFalse(Persistence.getPersistenceUtil().isLoaded(pagina1.getData().get(0).cuota(), "pagos"));
+
+        // Consistencia de CuotaResponseDTO.estado con el listado
+        CuotaResponseDTO dto0 = new CuotaResponseDTO(
+                pagina1.getData().get(0).cuota(),
+                pagina1.getData().get(0).totalPagado(),
+                pagina1.getData().get(0).cantidadPagos()
+        );
+        assertEquals("PARCIAL", dto0.getEstado());
+        assertEquals(2, dto0.getCantidadPagos());
+        assertNull(dto0.getPagos());
 
         // Mes invalido -> IllegalArgumentException (400)
         assertThrows(IllegalArgumentException.class,
-                () -> cuotaController.buscarCuotas(null, null, 13, null));
+                () -> cuotaController.buscarCuotasConResumen(null, null, 13, null));
+    }
+
+    @Test
+    void resumenCuotasGlobalYFiltradoCalculaKpisExactosSinDobleConteo() {
+        // Global (4 cuotas: base 165000, emitido 155000, bonificado 10000, recaudado 45000, pendiente 110000)
+        ResumenCuotasDTO global = cuotaController.getResumenCuotas(null, null, null, null);
+        assertEquals(4, global.getTotalCuotas());
+        assertEquals(1, global.getCuotasPagas());
+        assertEquals(0, new BigDecimal("155000.00").compareTo(global.getTotalEmitido()));
+        assertEquals(0, new BigDecimal("10000.00").compareTo(global.getTotalBonificado()));
+        assertEquals(0, new BigDecimal("45000.00").compareTo(global.getTotalRecaudado()));
+        assertEquals(0, new BigDecimal("110000.00").compareTo(global.getTotalPendiente()));
+
+        // Filtrado por estado=IMPAGA (3 cuotas: emitido 125000, bonificado 0, recaudado 15000, pendiente 110000)
+        ResumenCuotasDTO impagas = cuotaController.getResumenCuotas(null, ciclo2026.getId(), null, EstadoCuota.IMPAGA);
+        assertEquals(3, impagas.getTotalCuotas());
+        assertEquals(0, impagas.getCuotasPagas());
+        assertEquals(0, new BigDecimal("125000.00").compareTo(impagas.getTotalEmitido()));
+        assertEquals(0, new BigDecimal("0.00").compareTo(impagas.getTotalBonificado()));
+        assertEquals(0, new BigDecimal("15000.00").compareTo(impagas.getTotalRecaudado()));
+        assertEquals(0, new BigDecimal("110000.00").compareTo(impagas.getTotalPendiente()));
+
+        // Filtro sin resultados -> todos en 0
+        ResumenCuotasDTO vacio = cuotaController.getResumenCuotas(42555666, null, null, null);
+        assertEquals(0, vacio.getTotalCuotas());
+        assertEquals(0, vacio.getCuotasPagas());
+        assertEquals(0, new BigDecimal("0.00").compareTo(vacio.getTotalEmitido()));
+        assertEquals(0, new BigDecimal("0.00").compareTo(vacio.getTotalPendiente()));
     }
 
     @Test
@@ -232,13 +288,12 @@ class FiltrosYLegajoIntegracionTest {
         assertEquals(40111222, transferencias.getFirst().getCuota().getInscripcion().getAlumno().getDni());
 
         List<Pago> recientes = pagoController.buscarPagos(null, hoy.minusDays(10), hoy);
-        assertEquals(1, recientes.size());
+        assertEquals(2, recientes.size());
         assertEquals("EFECTIVO", recientes.getFirst().getFormaPago());
 
         PaginaDTO<Pago> pagina = pagoController.buscarPagosPaginado(null, hoy.minusDays(60), hoy, new PageRequest(1, 1));
-        assertEquals(2, pagina.getTotalElements());
+        assertEquals(3, pagina.getTotalElements());
         assertEquals(1, pagina.getData().size());
-        // Ordenado fecha DESC -> primero efectivo (hoy-5)
         assertEquals("EFECTIVO", pagina.getData().getFirst().getFormaPago());
 
         // fechaDesde > fechaHasta -> 400
@@ -255,7 +310,6 @@ class FiltrosYLegajoIntegracionTest {
         assertEquals(1, inactivas2025.size());
         assertEquals("Fin de ciclo 2025", inactivas2025.getFirst().getMotivoBaja());
 
-        // Actualizar con baja + motivoBaja y luego reactivar -> debe limpiar motivoBaja
         Inscripcion bajaReq = new Inscripcion();
         bajaReq.setId(inscAlumno2_2026.getId());
         bajaReq.setActivo(false);
@@ -272,7 +326,6 @@ class FiltrosYLegajoIntegracionTest {
         assertTrue(reactivada.getActivo());
         assertNull(reactivada.getMotivoBaja());
 
-        // Migracion masiva de a3 del ciclo 2025 (finalizado) al ciclo 2027 (3° 2ª)
         Alumno alumnoMigrar = new Alumno();
         alumnoMigrar.setDni(42555666);
         List<Inscripcion> nuevas = inscripcionController.migrarAlumnos(ciclo2025, ciclo2027, List.of(alumnoMigrar));
@@ -280,14 +333,13 @@ class FiltrosYLegajoIntegracionTest {
         assertTrue(nuevas.getFirst().getActivo());
         assertNull(nuevas.getFirst().getMotivoBaja());
 
-        // La inscripcion anterior en 2025 debe haber quedado inactiva con motivo descriptivo
         List<Inscripcion> historialA3 = inscripcionController.buscarInscripciones(42555666, 2025, false);
         assertEquals(1, historialA3.size());
         assertEquals("Promovido por migración al ciclo 2027 3° 2ª", historialA3.getFirst().getMotivoBaja());
     }
 
     @Test
-    void legajoConsolidadoDevuelveAlumnoInscripcionActualBecaVigenteYCuotasOrdenadas() {
+    void legajoConsolidadoDevuelveResumenCuotasLivianoExacto() {
         Alumno filtro = new Alumno();
         filtro.setDni(40111222);
 
@@ -308,10 +360,23 @@ class FiltrosYLegajoIntegracionTest {
         assertEquals("Gomez, Lucas", detalleDirector.getBecaVigente().getNombreAlumno());
         assertEquals("Merito Academico", detalleDirector.getBecaVigente().getBecaTipo());
 
-        assertEquals(3, detalleDirector.getCuotas().size());
-        assertEquals(cuotaPagada.getId(), detalleDirector.getCuotas().get(0).getId());
-        assertEquals(cuotaVencida.getId(), detalleDirector.getCuotas().get(1).getId());
-        assertEquals(cuotaParcial.getId(), detalleDirector.getCuotas().get(2).getId());
+        // a1 tiene 3 cuotas: 1 paga (30000), 1 parcial (40000, pagado 15000 en 2 pagos), 1 vencida (40000, pagado 0)
+        ResumenCuotasAlumnoDTO resumen = detalleDirector.getResumenCuotas();
+        assertNotNull(resumen);
+        assertEquals(3, resumen.getTotalCuotas());
+        assertEquals(1, resumen.getCuotasPagas());
+        assertEquals(2, resumen.getCuotasImpagas());
+        assertEquals(1, resumen.getCuotasVencidas());
+        assertEquals(0, new BigDecimal("45000.00").compareTo(resumen.getTotalAbonado()));
+        assertEquals(0, new BigDecimal("65000.00").compareTo(resumen.getSaldoTotalDeudor()));
+
+        // Alumno sin cuotas -> resumen en ceros
+        Alumno sinCuotas = new Alumno();
+        sinCuotas.setDni(42555666);
+        ResumenCuotasAlumnoDTO resumenVacio = alumnoController.getDetalleLegajo(sinCuotas, true).getResumenCuotas();
+        assertEquals(0, resumenVacio.getTotalCuotas());
+        assertEquals(0, new BigDecimal("0.00").compareTo(resumenVacio.getTotalAbonado()));
+        assertEquals(0, new BigDecimal("0.00").compareTo(resumenVacio.getSaldoTotalDeudor()));
 
         // Para ALUMNO_PADRE: sin usuarioId ni usuarioEmail
         AlumnoDetalleResponseDTO detallePadre = alumnoController.getDetalleLegajo(filtro, false);

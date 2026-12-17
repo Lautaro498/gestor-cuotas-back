@@ -13,6 +13,8 @@ import org.universidadJPA.dto.DtoFormatUtil;
 import org.universidadJPA.dto.EstadoCuota;
 import org.universidadJPA.dto.InscripcionResponseDTO;
 import org.universidadJPA.dto.PagoResponseDTO;
+import org.universidadJPA.dto.ResumenCuotasAlumnoDTO;
+import org.universidadJPA.dto.ResumenCuotasDTO;
 import org.universidadJPA.entities.Alumno;
 import org.universidadJPA.entities.AnioLectivo;
 import org.universidadJPA.entities.Beca;
@@ -28,7 +30,6 @@ import org.universidadJPA.servlet.LocalDateAdapterUtil;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
-import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -76,14 +77,22 @@ class DtoEnriquecimientoTest {
     }
 
     @Test
-    void estadoCuotaParseaCaseInsensitiveYRechazaInvalidos() {
+    void estadoCuotaParseaCaseInsensitiveCalculaPrecedenciaYRechazaInvalidos() {
         assertEquals(EstadoCuota.PAGADA, EstadoCuota.fromParam("pagada"));
         assertEquals(EstadoCuota.PARCIAL, EstadoCuota.fromParam(" Parcial "));
         assertEquals(EstadoCuota.VENCIDA, EstadoCuota.fromParam("VENCIDA"));
         assertEquals(EstadoCuota.PENDIENTE, EstadoCuota.fromParam("pendiente"));
+        assertEquals(EstadoCuota.IMPAGA, EstadoCuota.fromParam("impaga"));
 
         assertThrows(IllegalArgumentException.class, () -> EstadoCuota.fromParam(""));
         assertThrows(IllegalArgumentException.class, () -> EstadoCuota.fromParam("DESCONOCIDO"));
+
+        LocalDate hoy = LocalDate.now();
+        assertEquals(EstadoCuota.PAGADA, EstadoCuota.calcularEstado(true, hoy.minusDays(5), new BigDecimal("100")));
+        // Impaga vencida con pago parcial -> VENCIDA tiene precedencia sobre PARCIAL
+        assertEquals(EstadoCuota.VENCIDA, EstadoCuota.calcularEstado(false, hoy.minusDays(1), new BigDecimal("50")));
+        assertEquals(EstadoCuota.PARCIAL, EstadoCuota.calcularEstado(false, hoy.plusDays(5), new BigDecimal("50")));
+        assertEquals(EstadoCuota.PENDIENTE, EstadoCuota.calcularEstado(false, hoy.plusDays(5), BigDecimal.ZERO));
     }
 
     @Test
@@ -163,7 +172,7 @@ class DtoEnriquecimientoTest {
     }
 
     @Test
-    void cuotaResponseIncluyeCicloBecaTipoYFormatoUnificadoNombre() {
+    void cuotaResponseListadoOmitePagosEIncluyeEstadoYCantidadPagos() {
         Beca beca = new Beca();
         beca.setId(3);
         beca.setTipo("Hermanos");
@@ -179,25 +188,34 @@ class DtoEnriquecimientoTest {
         insc.setAlumno(crearAlumnoDemo());
         insc.setCicloLectivo(crearCicloDemo());
 
-        Cuota cuota = new Cuota(insc, 4, new BigDecimal("50000.00"), LocalDate.of(2026, 4, 25), "40123456-4-2026", ba, false);
+        Cuota cuota = new Cuota(insc, 4, new BigDecimal("50000.00"), LocalDate.now().plusDays(15), "40123456-4-2026", ba, false);
         cuota.setId(21);
 
-        JsonObject json = JsonParser.parseString(gson.toJson(new CuotaResponseDTO(cuota))).getAsJsonObject();
-        assertEquals("Perez, Juan", json.get("nombreAlumno").getAsString());
-        assertEquals(2026, json.get("anio").getAsInt());
-        assertEquals(3, json.get("nivel").getAsInt());
-        assertEquals(2, json.get("division").getAsInt());
-        assertEquals("Hermanos", json.get("becaTipo").getAsString());
+        // Constructor de listado (sin cargar pagos)
+        CuotaResponseDTO dtoListado = new CuotaResponseDTO(cuota, new BigDecimal("15000.00"), 2);
+        JsonObject jsonListado = JsonParser.parseString(gson.toJson(dtoListado)).getAsJsonObject();
+        assertEquals("Perez, Juan", jsonListado.get("nombreAlumno").getAsString());
+        assertEquals(2026, jsonListado.get("anio").getAsInt());
+        assertEquals(3, jsonListado.get("nivel").getAsInt());
+        assertEquals(2, jsonListado.get("division").getAsInt());
+        assertEquals("Hermanos", jsonListado.get("becaTipo").getAsString());
+        assertEquals("PARCIAL", jsonListado.get("estado").getAsString());
+        assertEquals(2, jsonListado.get("cantidadPagos").getAsInt());
+        assertEquals(0, new BigDecimal("15000.00").compareTo(jsonListado.get("totalPagado").getAsBigDecimal()));
+        assertEquals(0, new BigDecimal("25000.00").compareTo(jsonListado.get("saldoPendiente").getAsBigDecimal()));
+        assertFalse(jsonListado.has("pagos"));
 
         // Sin beca aplicada -> omite becaTipo y becaAlumnoId
-        Cuota cuotaSinBeca = new Cuota(insc, 5, new BigDecimal("50000.00"), LocalDate.of(2026, 5, 25), "40123456-5-2026", null, false);
-        JsonObject jsonSinBeca = JsonParser.parseString(gson.toJson(new CuotaResponseDTO(cuotaSinBeca))).getAsJsonObject();
+        Cuota cuotaSinBeca = new Cuota(insc, 5, new BigDecimal("50000.00"), LocalDate.now().plusDays(20), "40123456-5-2026", null, false);
+        JsonObject jsonSinBeca = JsonParser.parseString(gson.toJson(new CuotaResponseDTO(cuotaSinBeca, BigDecimal.ZERO, 0))).getAsJsonObject();
         assertFalse(jsonSinBeca.has("becaTipo"));
         assertFalse(jsonSinBeca.has("becaAlumnoId"));
+        assertEquals("PENDIENTE", jsonSinBeca.get("estado").getAsString());
+        assertEquals(0, jsonSinBeca.get("cantidadPagos").getAsInt());
     }
 
     @Test
-    void alumnoResponseYDetalleRespetanVisibilidadDeVinculoYNuncaExponenPasswordHash() {
+    void alumnoResponseYDetalleLivianoConResumenCuotasYSinListaCuotas() {
         Alumno alumno = crearAlumnoDemo();
 
         JsonObject paraDirector = JsonParser.parseString(gson.toJson(new AlumnoResponseDTO(alumno, true))).getAsJsonObject();
@@ -217,13 +235,37 @@ class DtoEnriquecimientoTest {
         insc.setFechaInscripcion(LocalDate.of(2026, 2, 15));
         insc.setActivo(true);
 
-        AlumnoDetalleResponseDTO detalle = new AlumnoDetalleResponseDTO(alumno, true, insc, null, List.of());
+        ResumenCuotasAlumnoDTO resumen = new ResumenCuotasAlumnoDTO(
+                12, 8, 4, 1, new BigDecimal("240000.00"), new BigDecimal("120000.00")
+        );
+
+        AlumnoDetalleResponseDTO detalle = new AlumnoDetalleResponseDTO(alumno, true, insc, null, resumen);
         JsonObject jsonDetalle = JsonParser.parseString(gson.toJson(detalle)).getAsJsonObject();
         assertTrue(jsonDetalle.has("alumno"));
         assertTrue(jsonDetalle.has("inscripcionActual"));
         assertEquals(2026, jsonDetalle.getAsJsonObject("inscripcionActual").get("anioLectivo").getAsInt());
         assertEquals(15, jsonDetalle.getAsJsonObject("inscripcionActual").get("inscripcionId").getAsInt());
         assertFalse(jsonDetalle.has("becaVigente"));
-        assertTrue(jsonDetalle.getAsJsonArray("cuotas").isEmpty());
+        assertFalse(jsonDetalle.has("cuotas"));
+
+        JsonObject jsonResumen = jsonDetalle.getAsJsonObject("resumenCuotas");
+        assertEquals(12, jsonResumen.get("totalCuotas").getAsLong());
+        assertEquals(8, jsonResumen.get("cuotasPagas").getAsLong());
+        assertEquals(4, jsonResumen.get("cuotasImpagas").getAsLong());
+        assertEquals(1, jsonResumen.get("cuotasVencidas").getAsLong());
+        assertEquals(0, new BigDecimal("240000.00").compareTo(jsonResumen.get("totalAbonado").getAsBigDecimal()));
+        assertEquals(0, new BigDecimal("120000.00").compareTo(jsonResumen.get("saldoTotalDeudor").getAsBigDecimal()));
+
+        ResumenCuotasDTO resumenGlobal = new ResumenCuotasDTO(
+                120, 85, new BigDecimal("4500000"), new BigDecimal("420000"),
+                new BigDecimal("3200000"), new BigDecimal("1300000")
+        );
+        JsonObject jsonGlobal = JsonParser.parseString(gson.toJson(resumenGlobal)).getAsJsonObject();
+        assertEquals(120, jsonGlobal.get("totalCuotas").getAsLong());
+        assertEquals(85, jsonGlobal.get("cuotasPagas").getAsLong());
+        assertEquals(0, new BigDecimal("4500000.00").compareTo(jsonGlobal.get("totalEmitido").getAsBigDecimal()));
+        assertEquals(0, new BigDecimal("420000.00").compareTo(jsonGlobal.get("totalBonificado").getAsBigDecimal()));
+        assertEquals(0, new BigDecimal("3200000.00").compareTo(jsonGlobal.get("totalRecaudado").getAsBigDecimal()));
+        assertEquals(0, new BigDecimal("1300000.00").compareTo(jsonGlobal.get("totalPendiente").getAsBigDecimal()));
     }
 }

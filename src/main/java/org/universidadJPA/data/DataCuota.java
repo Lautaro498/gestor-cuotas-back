@@ -2,13 +2,18 @@ package org.universidadJPA.data;
 
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.TypedQuery;
+import org.universidadJPA.dto.CuotaConResumenPagos;
 import org.universidadJPA.dto.EstadoCuota;
 import org.universidadJPA.dto.PageRequest;
 import org.universidadJPA.dto.PaginaDTO;
+import org.universidadJPA.dto.ResumenCuotasAlumnoDTO;
+import org.universidadJPA.dto.ResumenCuotasDTO;
 import org.universidadJPA.entities.Alumno;
 import org.universidadJPA.entities.Cuota;
 import org.universidadJPA.exceptions.ReglaNegocioException;
 
+import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -17,7 +22,24 @@ import java.util.Map;
 
 public class DataCuota extends DataGenerico<Cuota> {
 
-    private static final String SELECT_HYDRATED =
+    /**
+     * Consulta de listado optimizada: hidrata solo relaciones @ManyToOne sin cargar c.pagos (LAZY).
+     * Permite aplicar OFFSET/LIMIT directamente en SQL sin HHH90003004 ni N+1.
+     */
+    private static final String SELECT_LISTADO =
+            "SELECT c FROM Cuota c " +
+            "JOIN FETCH c.inscripcion i " +
+            "JOIN FETCH i.alumno a " +
+            "JOIN FETCH i.cicloLectivo cl " +
+            "JOIN FETCH cl.anioLectivo al " +
+            "JOIN FETCH cl.curso cur " +
+            "LEFT JOIN FETCH c.becaAlumno ba " +
+            "LEFT JOIN FETCH ba.beca b";
+
+    /**
+     * Consulta de detalle puntual (GET /api/cuotas/{id} y PUT /api/cuotas): incluye c.pagos.
+     */
+    private static final String SELECT_DETALLE =
             "SELECT DISTINCT c FROM Cuota c " +
             "JOIN FETCH c.inscripcion i " +
             "JOIN FETCH i.alumno a " +
@@ -32,7 +54,7 @@ public class DataCuota extends DataGenerico<Cuota> {
             "c.inscripcion.cicloLectivo.anioLectivo.anio DESC, c.mes DESC, c.id DESC";
 
     private static final String ORDER_POR_ALUMNO =
-            "c.vencimiento ASC, c.id ASC";
+            "c.vencimiento DESC, c.id DESC";
 
     public DataCuota() {
         super(Cuota.class);
@@ -60,7 +82,7 @@ public class DataCuota extends DataGenerico<Cuota> {
         }
         try (EntityManager em = EntityManagerUtil.getEntityManager()) {
             List<Cuota> resultados = em.createQuery(
-                            SELECT_HYDRATED + " WHERE c.id = :id",
+                            SELECT_DETALLE + " WHERE c.id = :id",
                             Cuota.class
                     )
                     .setParameter("id", entidad.getId())
@@ -121,7 +143,15 @@ public class DataCuota extends DataGenerico<Cuota> {
         }
     }
 
-    public List<Cuota> buscar(Integer alumnoDni, Integer cicloId, Integer mes, EstadoCuota estado) {
+    /**
+     * Listado liviano de cuotas sin cargar c.pagos + agregacion SUM/COUNT en una unica query adicional.
+     */
+    public List<CuotaConResumenPagos> buscarConResumen(
+            Integer alumnoDni,
+            Integer cicloId,
+            Integer mes,
+            EstadoCuota estado
+    ) {
         List<String> condiciones = new ArrayList<>();
         Map<String, Object> params = new LinkedHashMap<>();
         construirFiltros(alumnoDni, cicloId, mes, estado, condiciones, params);
@@ -131,21 +161,21 @@ public class DataCuota extends DataGenerico<Cuota> {
 
         try (EntityManager em = EntityManagerUtil.getEntityManager()) {
             TypedQuery<Cuota> query = em.createQuery(
-                    SELECT_HYDRATED + where + " ORDER BY " + orderBy,
+                    SELECT_LISTADO + where + " ORDER BY " + orderBy,
                     Cuota.class
             );
             params.forEach(query::setParameter);
-            return query.getResultList();
+            List<Cuota> cuotas = query.getResultList();
+            return combinarConResumenPagos(em, cuotas);
         } catch (Exception e) {
             throw traducirErrorPersistencia(e, "Error al listar cuotas");
         }
     }
 
     /**
-     * Paginacion server-side en 2 pasos (COUNT + IDs paginados + JOIN FETCH por IN :ids)
-     * para evitar HHH90003004 (paginacion en memoria por JOIN FETCH sobre coleccion c.pagos).
+     * Listado paginado SQL directo sin JOIN FETCH de coleccion + 1 query agregada SUM/COUNT sobre los IDs de la pagina.
      */
-    public PaginaDTO<Cuota> buscarPaginado(
+    public PaginaDTO<CuotaConResumenPagos> buscarConResumenPaginado(
             Integer alumnoDni,
             Integer cicloId,
             Integer mes,
@@ -174,44 +204,193 @@ public class DataCuota extends DataGenerico<Cuota> {
                 return new PaginaDTO<>(List.of(), paginacion.getPage(), paginacion.getSize(), 0);
             }
 
-            TypedQuery<Integer> idsQuery = em.createQuery(
-                    "SELECT c.id FROM Cuota c" + where + " ORDER BY " + orderBy,
-                    Integer.class
+            TypedQuery<Cuota> dataQuery = em.createQuery(
+                    SELECT_LISTADO + where + " ORDER BY " + orderBy,
+                    Cuota.class
             );
-            params.forEach(idsQuery::setParameter);
-            List<Integer> ids = idsQuery
+            params.forEach(dataQuery::setParameter);
+            List<Cuota> cuotas = dataQuery
                     .setFirstResult(paginacion.getOffset())
                     .setMaxResults(paginacion.getSize())
                     .getResultList();
 
-            if (ids.isEmpty()) {
-                return new PaginaDTO<>(List.of(), paginacion.getPage(), paginacion.getSize(), total);
-            }
-
-            List<Cuota> cuotasHidratadas = em.createQuery(
-                            SELECT_HYDRATED + " WHERE c.id IN :ids",
-                            Cuota.class
-                    )
-                    .setParameter("ids", ids)
-                    .getResultList();
-
-            Map<Integer, Cuota> porId = new LinkedHashMap<>();
-            for (Cuota cuota : cuotasHidratadas) {
-                porId.put(cuota.getId(), cuota);
-            }
-
-            List<Cuota> ordenadas = new ArrayList<>(ids.size());
-            for (Integer id : ids) {
-                Cuota c = porId.get(id);
-                if (c != null) {
-                    ordenadas.add(c);
-                }
-            }
-
-            return new PaginaDTO<>(ordenadas, paginacion.getPage(), paginacion.getSize(), total);
+            List<CuotaConResumenPagos> items = combinarConResumenPagos(em, cuotas);
+            return new PaginaDTO<>(items, paginacion.getPage(), paginacion.getSize(), total);
         } catch (Exception e) {
             throw traducirErrorPersistencia(e, "Error al listar cuotas paginadas");
         }
+    }
+
+    private List<CuotaConResumenPagos> combinarConResumenPagos(EntityManager em, List<Cuota> cuotas) {
+        if (cuotas == null || cuotas.isEmpty()) {
+            return List.of();
+        }
+        List<Integer> ids = cuotas.stream().map(Cuota::getId).toList();
+        List<Object[]> filas = em.createQuery(
+                        "SELECT p.cuota.id, COALESCE(SUM(p.importe), :cero), COUNT(p.id) " +
+                        "FROM Pago p WHERE p.cuota.id IN :cuotaIds GROUP BY p.cuota.id",
+                        Object[].class
+                )
+                .setParameter("cero", BigDecimal.ZERO)
+                .setParameter("cuotaIds", ids)
+                .getResultList();
+
+        Map<Integer, BigDecimal> totalPorCuota = new LinkedHashMap<>();
+        Map<Integer, Integer> cantidadPorCuota = new LinkedHashMap<>();
+        for (Object[] fila : filas) {
+            Integer cuotaId = (Integer) fila[0];
+            totalPorCuota.put(cuotaId, toBigDecimal(fila[1]));
+            cantidadPorCuota.put(cuotaId, (int) toLong(fila[2]));
+        }
+
+        List<CuotaConResumenPagos> resultado = new ArrayList<>(cuotas.size());
+        for (Cuota cuota : cuotas) {
+            BigDecimal totalPagado = totalPorCuota.getOrDefault(cuota.getId(), BigDecimal.ZERO);
+            int cantidadPagos = cantidadPorCuota.getOrDefault(cuota.getId(), 0);
+            resultado.add(new CuotaConResumenPagos(cuota, totalPagado, cantidadPagos));
+        }
+        return resultado;
+    }
+
+    /**
+     * Calcula resumen agregado de cuotas del alumno sin cargar entidades Cuota ni Pago en memoria.
+     */
+    public ResumenCuotasAlumnoDTO getResumenByAlumno(Alumno alumno) {
+        if (alumno == null || alumno.getDni() == null) {
+            throw new IllegalArgumentException("El alumno debe contener un DNI valido.");
+        }
+        try (EntityManager em = EntityManagerUtil.getEntityManager()) {
+            Object[] filaCuotas = em.createQuery(
+                            "SELECT " +
+                            "COUNT(c), " +
+                            "COALESCE(SUM(CASE WHEN c.pagoCompleto = TRUE THEN 1L ELSE 0L END), 0L), " +
+                            "COALESCE(SUM(CASE WHEN c.pagoCompleto = FALSE THEN 1L ELSE 0L END), 0L), " +
+                            "COALESCE(SUM(CASE WHEN c.pagoCompleto = FALSE AND c.vencimiento < :hoy THEN 1L ELSE 0L END), 0L), " +
+                            "COALESCE(SUM(CASE WHEN c.pagoCompleto = FALSE THEN c.importe ELSE :cero END), :cero) " +
+                            "FROM Cuota c WHERE c.inscripcion.alumno.dni = :dni",
+                            Object[].class
+                    )
+                    .setParameter("hoy", LocalDate.now())
+                    .setParameter("cero", BigDecimal.ZERO)
+                    .setParameter("dni", alumno.getDni())
+                    .getSingleResult();
+
+            long totalCuotas = toLong(filaCuotas[0]);
+            if (totalCuotas == 0) {
+                return new ResumenCuotasAlumnoDTO();
+            }
+
+            long cuotasPagas = toLong(filaCuotas[1]);
+            long cuotasImpagas = toLong(filaCuotas[2]);
+            long cuotasVencidas = toLong(filaCuotas[3]);
+            BigDecimal importeTotalImpagas = toBigDecimal(filaCuotas[4]);
+
+            Object[] filaPagos = em.createQuery(
+                            "SELECT " +
+                            "COALESCE(SUM(p.importe), :cero), " +
+                            "COALESCE(SUM(CASE WHEN p.cuota.pagoCompleto = FALSE THEN p.importe ELSE :cero END), :cero) " +
+                            "FROM Pago p WHERE p.cuota.inscripcion.alumno.dni = :dni",
+                            Object[].class
+                    )
+                    .setParameter("cero", BigDecimal.ZERO)
+                    .setParameter("dni", alumno.getDni())
+                    .getSingleResult();
+
+            BigDecimal totalAbonado = toBigDecimal(filaPagos[0]);
+            BigDecimal pagadoEnImpagas = toBigDecimal(filaPagos[1]);
+            BigDecimal saldoTotalDeudor = importeTotalImpagas.subtract(pagadoEnImpagas).max(BigDecimal.ZERO);
+
+            return new ResumenCuotasAlumnoDTO(
+                    totalCuotas,
+                    cuotasPagas,
+                    cuotasImpagas,
+                    cuotasVencidas,
+                    totalAbonado,
+                    saldoTotalDeudor
+            );
+        } catch (Exception e) {
+            throw traducirErrorPersistencia(e, "Error al calcular resumen de cuotas del alumno");
+        }
+    }
+
+    /**
+     * Calcula KPIs agregados en BD para GET /api/cuotas/resumen aplicando los mismos filtros combinables.
+     */
+    public ResumenCuotasDTO getResumenGeneral(
+            Integer alumnoDni,
+            Integer cicloId,
+            Integer mes,
+            EstadoCuota estado
+    ) {
+        List<String> condiciones = new ArrayList<>();
+        Map<String, Object> params = new LinkedHashMap<>();
+        construirFiltros(alumnoDni, cicloId, mes, estado, condiciones, params);
+
+        String where = condiciones.isEmpty() ? "" : " WHERE " + String.join(" AND ", condiciones);
+
+        try (EntityManager em = EntityManagerUtil.getEntityManager()) {
+            TypedQuery<Object[]> queryCuotas = em.createQuery(
+                    "SELECT " +
+                    "COUNT(c), " +
+                    "COALESCE(SUM(CASE WHEN c.pagoCompleto = TRUE THEN 1L ELSE 0L END), 0L), " +
+                    "COALESCE(SUM(c.importeBase), :cero), " +
+                    "COALESCE(SUM(c.importe), :cero) " +
+                    "FROM Cuota c" + where,
+                    Object[].class
+            );
+            queryCuotas.setParameter("cero", BigDecimal.ZERO);
+            params.forEach(queryCuotas::setParameter);
+
+            Object[] fila = queryCuotas.getSingleResult();
+            long totalCuotas = toLong(fila[0]);
+            if (totalCuotas == 0) {
+                return new ResumenCuotasDTO();
+            }
+
+            long cuotasPagas = toLong(fila[1]);
+            BigDecimal totalBase = toBigDecimal(fila[2]);
+            BigDecimal totalEmitido = toBigDecimal(fila[3]);
+            BigDecimal totalBonificado = totalBase.subtract(totalEmitido).max(BigDecimal.ZERO);
+
+            TypedQuery<Object> queryPagos = em.createQuery(
+                    "SELECT COALESCE(SUM(p.importe), :cero) " +
+                    "FROM Pago p WHERE p.cuota.id IN (SELECT c.id FROM Cuota c" + where + ")",
+                    Object.class
+            );
+            queryPagos.setParameter("cero", BigDecimal.ZERO);
+            params.forEach(queryPagos::setParameter);
+
+            BigDecimal totalRecaudado = toBigDecimal(queryPagos.getSingleResult());
+            BigDecimal totalPendiente = totalEmitido.subtract(totalRecaudado).max(BigDecimal.ZERO);
+
+            return new ResumenCuotasDTO(
+                    totalCuotas,
+                    cuotasPagas,
+                    totalEmitido,
+                    totalBonificado,
+                    totalRecaudado,
+                    totalPendiente
+            );
+        } catch (Exception e) {
+            throw traducirErrorPersistencia(e, "Error al calcular resumen agregado de cuotas");
+        }
+    }
+
+    public List<Cuota> buscar(Integer alumnoDni, Integer cicloId, Integer mes, EstadoCuota estado) {
+        return buscarConResumen(alumnoDni, cicloId, mes, estado).stream()
+                .map(CuotaConResumenPagos::cuota)
+                .toList();
+    }
+
+    public PaginaDTO<Cuota> buscarPaginado(
+            Integer alumnoDni,
+            Integer cicloId,
+            Integer mes,
+            EstadoCuota estado,
+            PageRequest paginacion
+    ) {
+        return buscarConResumenPaginado(alumnoDni, cicloId, mes, estado, paginacion)
+                .map(CuotaConResumenPagos::cuota);
     }
 
     private void construirFiltros(
@@ -237,19 +416,50 @@ public class DataCuota extends DataGenerico<Cuota> {
         if (estado != null) {
             switch (estado) {
                 case PAGADA -> condiciones.add("c.pagoCompleto = TRUE");
-                case PARCIAL -> condiciones.add(
-                        "c.pagoCompleto = FALSE AND (SELECT COALESCE(SUM(pg.importe), 0) FROM Pago pg WHERE pg.cuota = c) > 0"
-                );
+                case IMPAGA -> condiciones.add("c.pagoCompleto = FALSE");
                 case VENCIDA -> {
                     condiciones.add("c.pagoCompleto = FALSE AND c.vencimiento < :hoy");
                     params.put("hoy", LocalDate.now());
                 }
+                case PARCIAL -> {
+                    condiciones.add(
+                            "c.pagoCompleto = FALSE AND c.vencimiento >= :hoy " +
+                            "AND (SELECT COALESCE(SUM(pg.importe), 0) FROM Pago pg WHERE pg.cuota = c) > 0"
+                    );
+                    params.put("hoy", LocalDate.now());
+                }
                 case PENDIENTE -> {
-                    condiciones.add("c.pagoCompleto = FALSE AND c.vencimiento >= :hoy");
+                    condiciones.add(
+                            "c.pagoCompleto = FALSE AND c.vencimiento >= :hoy " +
+                            "AND (SELECT COALESCE(SUM(pg.importe), 0) FROM Pago pg WHERE pg.cuota = c) = 0"
+                    );
                     params.put("hoy", LocalDate.now());
                 }
             }
         }
+    }
+
+    private static long toLong(Object value) {
+        if (value == null) {
+            return 0L;
+        }
+        if (value instanceof Number n) {
+            return n.longValue();
+        }
+        return Long.parseLong(value.toString());
+    }
+
+    private static BigDecimal toBigDecimal(Object value) {
+        if (value == null) {
+            return BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP);
+        }
+        if (value instanceof BigDecimal bd) {
+            return bd.setScale(2, RoundingMode.HALF_UP);
+        }
+        if (value instanceof Number n) {
+            return BigDecimal.valueOf(n.doubleValue()).setScale(2, RoundingMode.HALF_UP);
+        }
+        return new BigDecimal(value.toString()).setScale(2, RoundingMode.HALF_UP);
     }
 
     public List<Cuota> getByAlumno(Alumno alumno) {

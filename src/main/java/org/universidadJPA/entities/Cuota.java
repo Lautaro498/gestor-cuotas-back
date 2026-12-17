@@ -67,9 +67,9 @@ public class Cuota implements EntityInterface {
 	private Boolean pagoCompleto = false;
 
 	// ==========================================
-	// RELACION HACIA ABAJO (Sin @Expose, cargada en memoria con EAGER)
+	// RELACION HACIA ABAJO (Sin @Expose, LAZY para evitar N+1 en listados de cuotas)
 	// ==========================================
-	@OneToMany(mappedBy = "cuota", fetch = FetchType.EAGER, cascade = CascadeType.ALL, orphanRemoval = true)
+	@OneToMany(mappedBy = "cuota", fetch = FetchType.LAZY, cascade = CascadeType.ALL, orphanRemoval = true)
 	private Set<Pago> pagos = new HashSet<>();
 
 	public Cuota() {
