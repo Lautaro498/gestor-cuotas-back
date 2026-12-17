@@ -56,8 +56,9 @@ public final class HttpErrorUtil {
         Map<String, String> body = new LinkedHashMap<>();
         body.put("error", MENSAJE_ERROR_INTERNO);
         body.put("codigoError", codigoError);
-        // SOLO DESARROLLO / MATERIA: comentar la siguiente linea en produccion para no exponer detalles tecnicos
-        body.put("detalleTecnico", detalleTecnico);
+        if (!"production".equalsIgnoreCase(System.getenv("APP_ENV"))) {
+            body.put("detalleTecnico", detalleTecnico);
+        }
 
         resp.getWriter().print(GSON.toJson(body));
     }

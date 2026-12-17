@@ -12,7 +12,7 @@ import java.time.temporal.ChronoUnit;
 public final class JwtUtil {
 
     private static final String ISSUER = "universidad-api";
-    private static final long EXPIRACION_HORAS = 8;
+    private static final long EXPIRACION_HORAS = obtenerExpiracionHoras();
 
     private static final String SECRET = obtenerSecreto();
     private static final Algorithm ALGORITHM = Algorithm.HMAC256(SECRET);
@@ -21,6 +21,21 @@ public final class JwtUtil {
             .build();
 
     private JwtUtil() {
+    }
+
+    private static long obtenerExpiracionHoras() {
+        String envHoras = System.getenv("JWT_EXPIRATION_HOURS");
+        if (envHoras != null && !envHoras.isBlank()) {
+            try {
+                long horas = Long.parseLong(envHoras.trim());
+                if (horas > 0) {
+                    return horas;
+                }
+            } catch (NumberFormatException ignored) {
+                // Usa valor por defecto si la variable no es numerica
+            }
+        }
+        return 8L;
     }
 
     private static String obtenerSecreto() {

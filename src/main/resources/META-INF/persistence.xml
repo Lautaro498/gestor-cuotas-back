@@ -16,14 +16,8 @@
 
 
         <properties>
-            <!-- Conexión a SQLite -->
-<!--            <property name="jakarta.persistence.jdbc.driver" value="org.sqlite.JDBC"/>-->
-<!--            <property name="jakarta.persistence.jdbc.url" value="jdbc:sqlite:/home/lautaro/Documentos/UNIVERSIDAD/JAVA/TestJavaLinux/src/main/java-brancatti.db?foreign_keys=on"/>-->
-            <!-- Dialecto de SQLite -->
-<!--            <property name="hibernate.dialect" value="org.hibernate.community.dialect.SQLiteDialect"/>-->
-            <!-- Mostrar el SQL en consola (ideal para aprender) -->
-<!--            <property name="hibernate.show_sql" value="true"/>-->
-
+            <!-- Valores por defecto para desarrollo local. En produccion/Docker se sobreescriben
+                 automaticamente mediante DB_URL, DB_USER y DB_PASS en EntityManagerUtil. -->
             <property name="jakarta.persistence.jdbc.driver" value="org.postgresql.Driver"/>
             <property name="jakarta.persistence.jdbc.url" value="jdbc:postgresql://localhost:5432/universidad_jpa"/>
             <property name="jakarta.persistence.jdbc.user" value="admin_universidad"/>

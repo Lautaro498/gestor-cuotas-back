@@ -4,6 +4,9 @@ import jakarta.persistence.EntityManager;
 import jakarta.persistence.EntityManagerFactory;
 import jakarta.persistence.Persistence;
 
+import java.util.HashMap;
+import java.util.Map;
+
 public class EntityManagerUtil {
     private static final String DEFAULT_PERSISTENCE_UNIT = "UniversidadPU";
     private static final String SYS_PROP_PERSISTENCE_UNIT = "universidad.persistence.unit";
@@ -17,12 +20,33 @@ public class EntityManagerUtil {
                 instance = emf;
                 if (instance == null || !instance.isOpen()) {
                     String puName = System.getProperty(SYS_PROP_PERSISTENCE_UNIT, DEFAULT_PERSISTENCE_UNIT);
-                    instance = Persistence.createEntityManagerFactory(puName);
+                    Map<String, String> overrides = construirOverridesEntorno(puName);
+                    instance = overrides.isEmpty()
+                            ? Persistence.createEntityManagerFactory(puName)
+                            : Persistence.createEntityManagerFactory(puName, overrides);
                     emf = instance;
                 }
             }
         }
         return instance;
+    }
+
+    private static Map<String, String> construirOverridesEntorno(String puName) {
+        Map<String, String> props = new HashMap<>();
+        if (!DEFAULT_PERSISTENCE_UNIT.equals(puName)) {
+            return props;
+        }
+        agregarSiPresente(props, "jakarta.persistence.jdbc.url", "DB_URL");
+        agregarSiPresente(props, "jakarta.persistence.jdbc.user", "DB_USER");
+        agregarSiPresente(props, "jakarta.persistence.jdbc.password", "DB_PASS");
+        return props;
+    }
+
+    private static void agregarSiPresente(Map<String, String> props, String jpaKey, String envName) {
+        String valor = System.getenv(envName);
+        if (valor != null && !valor.isBlank()) {
+            props.put(jpaKey, valor.trim());
+        }
     }
 
     public static EntityManager getEntityManager() {

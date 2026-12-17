@@ -4,6 +4,7 @@ import jakarta.servlet.*;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
+import java.util.LinkedHashSet;
 import java.util.Set;
 
 /**
@@ -11,10 +12,25 @@ import java.util.Set;
  */
 public class CorsFilter implements Filter {
 
-    private static final Set<String> ORIGENES = Set.of(
-            "http://localhost:4200",
-            "http://127.0.0.1:4200"
-    );
+    private static final Set<String> ORIGENES = construirOrigenesPermitidos();
+
+    private static Set<String> construirOrigenesPermitidos() {
+        Set<String> origenes = new LinkedHashSet<>();
+        String frontendUrl = System.getenv("FRONTEND_URL");
+        if (frontendUrl != null && !frontendUrl.isBlank()) {
+            for (String item : frontendUrl.split(",")) {
+                String limpio = item.trim();
+                if (!limpio.isEmpty()) {
+                    origenes.add(limpio);
+                }
+            }
+        }
+        if (origenes.isEmpty()) {
+            origenes.add("http://localhost:4200");
+            origenes.add("http://127.0.0.1:4200");
+        }
+        return Set.copyOf(origenes);
+    }
 
     @Override
     public void doFilter(ServletRequest request, ServletResponse response, FilterChain chain)
