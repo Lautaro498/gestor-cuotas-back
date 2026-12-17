@@ -37,9 +37,6 @@ public class InscripcionActualDTO {
     @Expose
     private Boolean activo;
 
-    public InscripcionActualDTO() {
-    }
-
     public InscripcionActualDTO(Inscripcion inscripcion) {
         if (inscripcion == null) {
             return;
@@ -71,71 +68,23 @@ public class InscripcionActualDTO {
         return inscripcionId;
     }
 
-    public void setInscripcionId(Integer inscripcionId) {
-        this.inscripcionId = inscripcionId;
-    }
-
-    public Integer getCicloLectivoId() {
-        return cicloLectivoId;
-    }
-
-    public void setCicloLectivoId(Integer cicloLectivoId) {
-        this.cicloLectivoId = cicloLectivoId;
-    }
-
     public Integer getAnioLectivo() {
         return anioLectivo;
-    }
-
-    public void setAnioLectivo(Integer anioLectivo) {
-        this.anioLectivo = anioLectivo;
     }
 
     public Integer getNivel() {
         return nivel;
     }
 
-    public void setNivel(Integer nivel) {
-        this.nivel = nivel;
-    }
-
     public Integer getDivision() {
         return division;
-    }
-
-    public void setDivision(Integer division) {
-        this.division = division;
     }
 
     public Integer getSalon() {
         return salon;
     }
 
-    public void setSalon(Integer salon) {
-        this.salon = salon;
-    }
-
     public String getPreceptor() {
         return preceptor;
-    }
-
-    public void setPreceptor(String preceptor) {
-        this.preceptor = preceptor;
-    }
-
-    public LocalDate getFechaInscripcion() {
-        return fechaInscripcion;
-    }
-
-    public void setFechaInscripcion(LocalDate fechaInscripcion) {
-        this.fechaInscripcion = fechaInscripcion;
-    }
-
-    public Boolean getActivo() {
-        return activo;
-    }
-
-    public void setActivo(Boolean activo) {
-        this.activo = activo;
     }
 }

@@ -67,12 +67,12 @@ public class DataCuota extends DataGenerico<Cuota> {
 
     @Override
     public List<Cuota> getAll() {
-        return buscar(null, null, null, null);
+        return findByFiltros(null, null, null, null);
     }
 
     @Override
     public PaginaDTO<Cuota> getAllPaginado(PageRequest paginacion) {
-        return buscarPaginado(null, null, null, null, paginacion);
+        return findByFiltrosPaginado(null, null, null, null, paginacion);
     }
 
     @Override
@@ -146,7 +146,7 @@ public class DataCuota extends DataGenerico<Cuota> {
     /**
      * Listado liviano de cuotas sin cargar c.pagos + agregacion SUM/COUNT en una unica query adicional.
      */
-    public List<CuotaConResumenPagos> buscarConResumen(
+    public List<CuotaConResumenPagos> findConResumenByFiltros(
             Integer alumnoDni,
             Integer cicloId,
             Integer mes,
@@ -156,12 +156,14 @@ public class DataCuota extends DataGenerico<Cuota> {
         Map<String, Object> params = new LinkedHashMap<>();
         construirFiltros(alumnoDni, cicloId, mes, estado, condiciones, params);
 
-        String where = condiciones.isEmpty() ? "" : " WHERE " + String.join(" AND ", condiciones);
+        String where = condiciones.isEmpty() ? "" : "WHERE " + String.join(" AND ", condiciones) + " ";
         String orderBy = (alumnoDni != null) ? ORDER_POR_ALUMNO : ORDER_GLOBAL;
 
         try (EntityManager em = EntityManagerUtil.getEntityManager()) {
+            // Condiciones internas fijas del DAO; todos los valores de usuario viajan por parametros nombrados.
+            //noinspection JpaQlInspection,SqlSourceToSinkFlow
             TypedQuery<Cuota> query = em.createQuery(
-                    SELECT_LISTADO + where + " ORDER BY " + orderBy,
+                    SELECT_LISTADO + " " + where + "ORDER BY " + orderBy,
                     Cuota.class
             );
             params.forEach(query::setParameter);
@@ -175,7 +177,7 @@ public class DataCuota extends DataGenerico<Cuota> {
     /**
      * Listado paginado SQL directo sin JOIN FETCH de coleccion + 1 query agregada SUM/COUNT sobre los IDs de la pagina.
      */
-    public PaginaDTO<CuotaConResumenPagos> buscarConResumenPaginado(
+    public PaginaDTO<CuotaConResumenPagos> findConResumenByFiltrosPaginado(
             Integer alumnoDni,
             Integer cicloId,
             Integer mes,
@@ -190,12 +192,13 @@ public class DataCuota extends DataGenerico<Cuota> {
         Map<String, Object> params = new LinkedHashMap<>();
         construirFiltros(alumnoDni, cicloId, mes, estado, condiciones, params);
 
-        String where = condiciones.isEmpty() ? "" : " WHERE " + String.join(" AND ", condiciones);
+        String where = condiciones.isEmpty() ? "" : "WHERE " + String.join(" AND ", condiciones) + " ";
         String orderBy = (alumnoDni != null) ? ORDER_POR_ALUMNO : ORDER_GLOBAL;
 
         try (EntityManager em = EntityManagerUtil.getEntityManager()) {
+            //noinspection JpaQlInspection,SqlSourceToSinkFlow
             TypedQuery<Long> countQuery = em.createQuery(
-                    "SELECT COUNT(c) FROM Cuota c" + where,
+                    "SELECT COUNT(c) FROM Cuota c " + where,
                     Long.class
             );
             params.forEach(countQuery::setParameter);
@@ -204,8 +207,9 @@ public class DataCuota extends DataGenerico<Cuota> {
                 return new PaginaDTO<>(List.of(), paginacion.getPage(), paginacion.getSize(), 0);
             }
 
+            //noinspection JpaQlInspection,SqlSourceToSinkFlow
             TypedQuery<Cuota> dataQuery = em.createQuery(
-                    SELECT_LISTADO + where + " ORDER BY " + orderBy,
+                    SELECT_LISTADO + " " + where + "ORDER BY " + orderBy,
                     Cuota.class
             );
             params.forEach(dataQuery::setParameter);
@@ -326,16 +330,18 @@ public class DataCuota extends DataGenerico<Cuota> {
         Map<String, Object> params = new LinkedHashMap<>();
         construirFiltros(alumnoDni, cicloId, mes, estado, condiciones, params);
 
-        String where = condiciones.isEmpty() ? "" : " WHERE " + String.join(" AND ", condiciones);
+        String where = condiciones.isEmpty() ? "" : "WHERE " + String.join(" AND ", condiciones);
 
         try (EntityManager em = EntityManagerUtil.getEntityManager()) {
+            // Condiciones internas fijas del DAO; todos los valores de usuario viajan por parametros nombrados.
+            //noinspection JpaQlInspection,SqlSourceToSinkFlow
             TypedQuery<Object[]> queryCuotas = em.createQuery(
                     "SELECT " +
                     "COUNT(c), " +
                     "COALESCE(SUM(CASE WHEN c.pagoCompleto = TRUE THEN 1L ELSE 0L END), 0L), " +
                     "COALESCE(SUM(c.importeBase), :cero), " +
                     "COALESCE(SUM(c.importe), :cero) " +
-                    "FROM Cuota c" + where,
+                    "FROM Cuota c " + where,
                     Object[].class
             );
             queryCuotas.setParameter("cero", BigDecimal.ZERO);
@@ -352,9 +358,10 @@ public class DataCuota extends DataGenerico<Cuota> {
             BigDecimal totalEmitido = toBigDecimal(fila[3]);
             BigDecimal totalBonificado = totalBase.subtract(totalEmitido).max(BigDecimal.ZERO);
 
+            //noinspection JpaQlInspection,SqlSourceToSinkFlow
             TypedQuery<Object> queryPagos = em.createQuery(
                     "SELECT COALESCE(SUM(p.importe), :cero) " +
-                    "FROM Pago p WHERE p.cuota.id IN (SELECT c.id FROM Cuota c" + where + ")",
+                    "FROM Pago p WHERE p.cuota.id IN (SELECT c.id FROM Cuota c " + where + ")",
                     Object.class
             );
             queryPagos.setParameter("cero", BigDecimal.ZERO);
@@ -376,20 +383,20 @@ public class DataCuota extends DataGenerico<Cuota> {
         }
     }
 
-    public List<Cuota> buscar(Integer alumnoDni, Integer cicloId, Integer mes, EstadoCuota estado) {
-        return buscarConResumen(alumnoDni, cicloId, mes, estado).stream()
+    public List<Cuota> findByFiltros(Integer alumnoDni, Integer cicloId, Integer mes, EstadoCuota estado) {
+        return findConResumenByFiltros(alumnoDni, cicloId, mes, estado).stream()
                 .map(CuotaConResumenPagos::cuota)
                 .toList();
     }
 
-    public PaginaDTO<Cuota> buscarPaginado(
+    public PaginaDTO<Cuota> findByFiltrosPaginado(
             Integer alumnoDni,
             Integer cicloId,
             Integer mes,
             EstadoCuota estado,
             PageRequest paginacion
     ) {
-        return buscarConResumenPaginado(alumnoDni, cicloId, mes, estado, paginacion)
+        return findConResumenByFiltrosPaginado(alumnoDni, cicloId, mes, estado, paginacion)
                 .map(CuotaConResumenPagos::cuota);
     }
 
@@ -450,29 +457,11 @@ public class DataCuota extends DataGenerico<Cuota> {
     }
 
     private static BigDecimal toBigDecimal(Object value) {
-        if (value == null) {
-            return BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP);
-        }
-        if (value instanceof BigDecimal bd) {
-            return bd.setScale(2, RoundingMode.HALF_UP);
-        }
-        if (value instanceof Number n) {
-            return BigDecimal.valueOf(n.doubleValue()).setScale(2, RoundingMode.HALF_UP);
-        }
-        return new BigDecimal(value.toString()).setScale(2, RoundingMode.HALF_UP);
-    }
-
-    public List<Cuota> getByAlumno(Alumno alumno) {
-        if (alumno == null || alumno.getDni() == null) {
-            throw new IllegalArgumentException("El alumno debe contener un DNI valido.");
-        }
-        return buscar(alumno.getDni(), null, null, null);
-    }
-
-    public PaginaDTO<Cuota> getByAlumnoPaginado(Alumno a, PageRequest paginacion) {
-        if (a == null || a.getDni() == null) {
-            throw new IllegalArgumentException("El alumno debe contener un DNI valido.");
-        }
-        return buscarPaginado(a.getDni(), null, null, null, paginacion);
+        return switch (value) {
+            case null -> BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP);
+            case BigDecimal bd -> bd.setScale(2, RoundingMode.HALF_UP);
+            case Number n -> BigDecimal.valueOf(n.doubleValue()).setScale(2, RoundingMode.HALF_UP);
+            default -> new BigDecimal(value.toString()).setScale(2, RoundingMode.HALF_UP);
+        };
     }
 }

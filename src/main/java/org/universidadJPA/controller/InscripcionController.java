@@ -221,12 +221,12 @@ public class InscripcionController extends ControllerGenerico<Inscripcion, DataI
         return "Promovido por migración al ciclo lectivo #" + cicloNuevo.getId();
     }
 
-    public List<Inscripcion> buscarInscripciones(Integer alumnoDni, Integer anio, Boolean activo) {
+    public List<Inscripcion> findByFiltros(Integer alumnoDni, Integer anio, Boolean activo) {
         validarFiltroAlumno(alumnoDni);
-        return ((DataInscripcion) dao).buscar(alumnoDni, anio, activo);
+        return ((DataInscripcion) dao).findByFiltros(alumnoDni, anio, activo);
     }
 
-    public PaginaDTO<Inscripcion> buscarInscripcionesPaginado(
+    public PaginaDTO<Inscripcion> findByFiltrosPaginado(
             Integer alumnoDni,
             Integer anio,
             Boolean activo,
@@ -236,7 +236,7 @@ public class InscripcionController extends ControllerGenerico<Inscripcion, DataI
             throw new IllegalArgumentException("Debe indicar los parametros de paginacion.");
         }
         validarFiltroAlumno(alumnoDni);
-        return ((DataInscripcion) dao).buscarPaginado(alumnoDni, anio, activo, paginacion);
+        return ((DataInscripcion) dao).findByFiltrosPaginado(alumnoDni, anio, activo, paginacion);
     }
 
     private void validarFiltroAlumno(Integer alumnoDni) {
@@ -274,34 +274,5 @@ public class InscripcionController extends ControllerGenerico<Inscripcion, DataI
         }
 
         return ((DataInscripcion) dao).getByCicloLectivoPaginado(cicloLectivo, paginacion);
-    }
-
-    public List<Inscripcion> getInscripcionesByAlumno(Alumno a) {
-        if (a == null || a.getDni() == null) {
-            throw new IllegalArgumentException("Debe indicar un alumno con DNI valido.");
-        }
-
-        Alumno alumnoExistente = alumnoDao.getById(a);
-        if (alumnoExistente == null) {
-            throw new RecursoNoEncontradoException("No existe un alumno registrado con el DNI " + a.getDni());
-        }
-
-        return ((DataInscripcion) dao).getByAlumno(alumnoExistente);
-    }
-
-    public PaginaDTO<Inscripcion> getInscripcionesByAlumnoPaginado(Alumno a, PageRequest paginacion) {
-        if (a == null || a.getDni() == null) {
-            throw new IllegalArgumentException("Debe indicar un alumno con DNI valido.");
-        }
-        if (paginacion == null) {
-            throw new IllegalArgumentException("Debe indicar los parametros de paginacion.");
-        }
-
-        Alumno alumnoExistente = alumnoDao.getById(a);
-        if (alumnoExistente == null) {
-            throw new RecursoNoEncontradoException("No existe un alumno registrado con el DNI " + a.getDni());
-        }
-
-        return ((DataInscripcion) dao).getByAlumnoPaginado(alumnoExistente, paginacion);
     }
 }

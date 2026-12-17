@@ -46,8 +46,7 @@ class ServletSeguridadYContratoTest {
     static void setUp() {
         EntityManagerUtil.resetPersistenceUnit("UniversidadTestPU");
 
-        EntityManager em = EntityManagerUtil.getEntityManager();
-        try {
+        try (EntityManager em = EntityManagerUtil.getEntityManager()) {
             em.getTransaction().begin();
 
             usuarioPadre = new Usuario(null, "padre.seguridad@test.edu", Rol.ALUMNO_PADRE, "$2a$12$secret", true);
@@ -97,8 +96,6 @@ class ServletSeguridadYContratoTest {
             em.persist(cuotaAjena);
 
             em.getTransaction().commit();
-        } finally {
-            em.close();
         }
 
         alumnoServlet = new AlumnoServlet();
@@ -125,19 +122,6 @@ class ServletSeguridadYContratoTest {
             Integer usuarioId,
             Rol rol
     ) throws Exception {
-        return ejecutarHttp(servlet, "doGet", "GET", pathInfo, params, null, usuarioId, rol);
-    }
-
-    private MockResponse ejecutarHttp(
-            Object servlet,
-            String methodName,
-            String httpMethod,
-            String pathInfo,
-            Map<String, String> params,
-            String body,
-            Integer usuarioId,
-            Rol rol
-    ) throws Exception {
         Map<String, Object> attrs = new HashMap<>();
         attrs.put("usuarioId", usuarioId);
         attrs.put("rol", rol);
@@ -147,11 +131,14 @@ class ServletSeguridadYContratoTest {
                 new Class<?>[]{ HttpServletRequest.class },
                 (proxy, method, args) -> switch (method.getName()) {
                     case "getPathInfo" -> pathInfo;
-                    case "getParameter" -> params != null ? params.get(args[0]) : null;
-                    case "getAttribute" -> attrs.get(args[0]);
-                    case "getMethod" -> httpMethod;
+                    case "getParameter" -> params != null ? params.get((String) args[0]) : null;
+                    case "getAttribute" -> attrs.get((String) args[0]);
+                    case "getMethod" -> "GET";
                     case "getRequestURI" -> "/universidad/api/test" + (pathInfo != null ? pathInfo : "");
-                    case "getReader" -> new BufferedReader(new StringReader(body != null ? body : ""));
+                    case "getReader" -> new BufferedReader(new StringReader(""));
+                    case "equals" -> proxy == args[0];
+                    case "hashCode" -> System.identityHashCode(proxy);
+                    case "toString" -> "MockHttpServletRequest";
                     default -> null;
                 }
         );
@@ -170,11 +157,14 @@ class ServletSeguridadYContratoTest {
                     }
                     case "getStatus" -> statusHolder[0];
                     case "getWriter" -> pw;
+                    case "equals" -> proxy == args[0];
+                    case "hashCode" -> System.identityHashCode(proxy);
+                    case "toString" -> "MockHttpServletResponse";
                     default -> null;
                 }
         );
 
-        Method target = servlet.getClass().getDeclaredMethod(methodName, HttpServletRequest.class, HttpServletResponse.class);
+        Method target = servlet.getClass().getDeclaredMethod("doGet", HttpServletRequest.class, HttpServletResponse.class);
         target.setAccessible(true);
         target.invoke(servlet, req, resp);
         pw.flush();

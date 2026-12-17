@@ -8,22 +8,22 @@ import java.math.RoundingMode;
 public class ResumenCuotasAlumnoDTO {
 
     @Expose
-    private long totalCuotas;
+    private final long totalCuotas;
 
     @Expose
-    private long cuotasPagas;
+    private final long cuotasPagas;
 
     @Expose
-    private long cuotasImpagas;
+    private final long cuotasImpagas;
 
     @Expose
-    private long cuotasVencidas;
+    private final long cuotasVencidas;
 
     @Expose
-    private BigDecimal totalAbonado;
+    private final BigDecimal totalAbonado;
 
     @Expose
-    private BigDecimal saldoTotalDeudor;
+    private final BigDecimal saldoTotalDeudor;
 
     public ResumenCuotasAlumnoDTO() {
         this(0L, 0L, 0L, 0L, BigDecimal.ZERO, BigDecimal.ZERO);
@@ -49,47 +49,23 @@ public class ResumenCuotasAlumnoDTO {
         return totalCuotas;
     }
 
-    public void setTotalCuotas(long totalCuotas) {
-        this.totalCuotas = totalCuotas;
-    }
-
     public long getCuotasPagas() {
         return cuotasPagas;
-    }
-
-    public void setCuotasPagas(long cuotasPagas) {
-        this.cuotasPagas = cuotasPagas;
     }
 
     public long getCuotasImpagas() {
         return cuotasImpagas;
     }
 
-    public void setCuotasImpagas(long cuotasImpagas) {
-        this.cuotasImpagas = cuotasImpagas;
-    }
-
     public long getCuotasVencidas() {
         return cuotasVencidas;
-    }
-
-    public void setCuotasVencidas(long cuotasVencidas) {
-        this.cuotasVencidas = cuotasVencidas;
     }
 
     public BigDecimal getTotalAbonado() {
         return totalAbonado;
     }
 
-    public void setTotalAbonado(BigDecimal totalAbonado) {
-        this.totalAbonado = totalAbonado;
-    }
-
     public BigDecimal getSaldoTotalDeudor() {
         return saldoTotalDeudor;
-    }
-
-    public void setSaldoTotalDeudor(BigDecimal saldoTotalDeudor) {
-        this.saldoTotalDeudor = saldoTotalDeudor;
     }
 }

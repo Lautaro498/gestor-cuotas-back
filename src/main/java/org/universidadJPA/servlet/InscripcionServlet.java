@@ -185,13 +185,13 @@ public class InscripcionServlet extends ServletGenerico<Inscripcion, Inscripcion
                 PageRequest paginacion = extraerPaginacion(req);
                 if (paginacion != null) {
                     PaginaDTO<?> pagina = controller
-                            .buscarInscripcionesPaginado(alumnoDni, anio, activo, paginacion)
+                            .findByFiltrosPaginado(alumnoDni, anio, activo, paginacion)
                             .map(this::toResponse);
 
                     resp.setStatus(HttpServletResponse.SC_OK);
                     resp.getWriter().print(gson.toJson(pagina));
                 } else {
-                    List<Inscripcion> inscripciones = controller.buscarInscripciones(alumnoDni, anio, activo);
+                    List<Inscripcion> inscripciones = controller.findByFiltros(alumnoDni, anio, activo);
 
                     resp.setStatus(HttpServletResponse.SC_OK);
                     resp.getWriter().print(gson.toJson(toResponseList(inscripciones)));

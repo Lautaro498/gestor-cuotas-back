@@ -123,12 +123,12 @@ public class PagoServlet extends ServletGenerico<Pago, PagoController> {
                 PageRequest paginacion = extraerPaginacion(req);
                 if (paginacion != null) {
                     PaginaDTO<?> pagina = controller
-                            .buscarPagosPaginado(formaPago, fechaDesde, fechaHasta, paginacion)
+                            .findByFiltrosPaginado(formaPago, fechaDesde, fechaHasta, paginacion)
                             .map(this::toResponse);
                     resp.setStatus(HttpServletResponse.SC_OK);
                     resp.getWriter().print(gson.toJson(pagina));
                 } else {
-                    List<Pago> pagos = controller.buscarPagos(formaPago, fechaDesde, fechaHasta);
+                    List<Pago> pagos = controller.findByFiltros(formaPago, fechaDesde, fechaHasta);
                     resp.setStatus(HttpServletResponse.SC_OK);
                     resp.getWriter().print(gson.toJson(toResponseList(pagos)));
                 }

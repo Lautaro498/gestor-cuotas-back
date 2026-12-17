@@ -47,9 +47,6 @@ public class InscripcionResponseDTO {
     @Expose
     private String motivoBaja;
 
-    public InscripcionResponseDTO() {
-    }
-
     public InscripcionResponseDTO(Inscripcion inscripcion) {
         if (inscripcion == null) {
             return;
@@ -82,101 +79,5 @@ public class InscripcionResponseDTO {
                 this.division = curso.getDivision();
             }
         }
-    }
-
-    public Integer getId() {
-        return id;
-    }
-
-    public void setId(Integer id) {
-        this.id = id;
-    }
-
-    public Integer getAlumnoDni() {
-        return alumnoDni;
-    }
-
-    public void setAlumnoDni(Integer alumnoDni) {
-        this.alumnoDni = alumnoDni;
-    }
-
-    public String getNombreAlumno() {
-        return nombreAlumno;
-    }
-
-    public void setNombreAlumno(String nombreAlumno) {
-        this.nombreAlumno = nombreAlumno;
-    }
-
-    public Integer getCicloLectivoId() {
-        return cicloLectivoId;
-    }
-
-    public void setCicloLectivoId(Integer cicloLectivoId) {
-        this.cicloLectivoId = cicloLectivoId;
-    }
-
-    public Integer getAnio() {
-        return anio;
-    }
-
-    public void setAnio(Integer anio) {
-        this.anio = anio;
-    }
-
-    public Integer getNivel() {
-        return nivel;
-    }
-
-    public void setNivel(Integer nivel) {
-        this.nivel = nivel;
-    }
-
-    public Integer getDivision() {
-        return division;
-    }
-
-    public void setDivision(Integer division) {
-        this.division = division;
-    }
-
-    public Integer getSalon() {
-        return salon;
-    }
-
-    public void setSalon(Integer salon) {
-        this.salon = salon;
-    }
-
-    public String getPreceptor() {
-        return preceptor;
-    }
-
-    public void setPreceptor(String preceptor) {
-        this.preceptor = preceptor;
-    }
-
-    public LocalDate getFechaInscripcion() {
-        return fechaInscripcion;
-    }
-
-    public void setFechaInscripcion(LocalDate fechaInscripcion) {
-        this.fechaInscripcion = fechaInscripcion;
-    }
-
-    public Boolean getActivo() {
-        return activo;
-    }
-
-    public void setActivo(Boolean activo) {
-        this.activo = activo;
-    }
-
-    public String getMotivoBaja() {
-        return motivoBaja;
-    }
-
-    public void setMotivoBaja(String motivoBaja) {
-        this.motivoBaja = motivoBaja;
     }
 }

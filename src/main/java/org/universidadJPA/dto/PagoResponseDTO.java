@@ -50,9 +50,6 @@ public class PagoResponseDTO {
     @Expose
     private BigDecimal cuotaSaldoPendiente;
 
-    public PagoResponseDTO() {
-    }
-
     public PagoResponseDTO(Pago pago) {
         if (pago == null) {
             return;
@@ -89,101 +86,5 @@ public class PagoResponseDTO {
                 }
             }
         }
-    }
-
-    public Integer getId() {
-        return id;
-    }
-
-    public void setId(Integer id) {
-        this.id = id;
-    }
-
-    public Integer getCuotaId() {
-        return cuotaId;
-    }
-
-    public void setCuotaId(Integer cuotaId) {
-        this.cuotaId = cuotaId;
-    }
-
-    public Integer getAlumnoDni() {
-        return alumnoDni;
-    }
-
-    public void setAlumnoDni(Integer alumnoDni) {
-        this.alumnoDni = alumnoDni;
-    }
-
-    public String getNombreAlumno() {
-        return nombreAlumno;
-    }
-
-    public void setNombreAlumno(String nombreAlumno) {
-        this.nombreAlumno = nombreAlumno;
-    }
-
-    public String getCodigoPago() {
-        return codigoPago;
-    }
-
-    public void setCodigoPago(String codigoPago) {
-        this.codigoPago = codigoPago;
-    }
-
-    public Integer getMes() {
-        return mes;
-    }
-
-    public void setMes(Integer mes) {
-        this.mes = mes;
-    }
-
-    public Integer getAnio() {
-        return anio;
-    }
-
-    public void setAnio(Integer anio) {
-        this.anio = anio;
-    }
-
-    public LocalDate getFecha() {
-        return fecha;
-    }
-
-    public void setFecha(LocalDate fecha) {
-        this.fecha = fecha;
-    }
-
-    public String getFormaPago() {
-        return formaPago;
-    }
-
-    public void setFormaPago(String formaPago) {
-        this.formaPago = formaPago;
-    }
-
-    public BigDecimal getImporte() {
-        return importe;
-    }
-
-    public void setImporte(BigDecimal importe) {
-        this.importe = importe;
-    }
-
-    public Boolean getCuotaPagoCompleto() {
-        return cuotaPagoCompleto;
-    }
-
-    public void setCuotaPagoCompleto(Boolean cuotaPagoCompleto) {
-        this.cuotaPagoCompleto = cuotaPagoCompleto;
-    }
-
-    public BigDecimal getCuotaSaldoPendiente() {
-        return cuotaSaldoPendiente;
-    }
-
-    public void setCuotaSaldoPendiente(BigDecimal cuotaSaldoPendiente) {
-        this.cuotaSaldoPendiente = cuotaSaldoPendiente;
     }
 }

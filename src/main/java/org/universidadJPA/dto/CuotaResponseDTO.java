@@ -89,9 +89,6 @@ public class CuotaResponseDTO {
     @Expose
     private List<PagoItemDTO> pagos;
 
-    public CuotaResponseDTO() {
-    }
-
     /**
      * Constructor optimizado para listados de cuotas: usa los agregados (totalPagado, cantidadPagos)
      * calculados en BD sin tocar la coleccion LAZY cuota.getPagos() y deja pagos = null (omitido por Gson).
@@ -104,10 +101,9 @@ public class CuotaResponseDTO {
 
         BigDecimal pagado = (totalPagado != null ? totalPagado : BigDecimal.ZERO).setScale(2, RoundingMode.HALF_UP);
         this.totalPagado = pagado;
-        BigDecimal saldo = (cuota.getImporte() != null)
+        this.saldoPendiente = (cuota.getImporte() != null)
                 ? cuota.getImporte().subtract(pagado).setScale(2, RoundingMode.HALF_UP)
                 : BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP);
-        this.saldoPendiente = saldo;
         this.cantidadPagos = cantidadPagos;
         this.estado = EstadoCuota.calcularEstado(cuota.getPagoCompleto(), cuota.getVencimiento(), pagado).name();
         this.pagos = null;
@@ -189,187 +185,15 @@ public class CuotaResponseDTO {
         }
     }
 
-    public Integer getId() {
-        return id;
-    }
-
-    public void setId(Integer id) {
-        this.id = id;
-    }
-
-    public Integer getInscripcionId() {
-        return inscripcionId;
-    }
-
-    public void setInscripcionId(Integer inscripcionId) {
-        this.inscripcionId = inscripcionId;
-    }
-
-    public Integer getAlumnoDni() {
-        return alumnoDni;
-    }
-
-    public void setAlumnoDni(Integer alumnoDni) {
-        this.alumnoDni = alumnoDni;
-    }
-
-    public String getNombreAlumno() {
-        return nombreAlumno;
-    }
-
-    public void setNombreAlumno(String nombreAlumno) {
-        this.nombreAlumno = nombreAlumno;
-    }
-
-    public Integer getCicloLectivoId() {
-        return cicloLectivoId;
-    }
-
-    public void setCicloLectivoId(Integer cicloLectivoId) {
-        this.cicloLectivoId = cicloLectivoId;
-    }
-
-    public Integer getAnio() {
-        return anio;
-    }
-
-    public void setAnio(Integer anio) {
-        this.anio = anio;
-    }
-
-    public Integer getNivel() {
-        return nivel;
-    }
-
-    public void setNivel(Integer nivel) {
-        this.nivel = nivel;
-    }
-
-    public Integer getDivision() {
-        return division;
-    }
-
-    public void setDivision(Integer division) {
-        this.division = division;
-    }
-
-    public Integer getBecaAlumnoId() {
-        return becaAlumnoId;
-    }
-
-    public void setBecaAlumnoId(Integer becaAlumnoId) {
-        this.becaAlumnoId = becaAlumnoId;
-    }
-
-    public String getBecaTipo() {
-        return becaTipo;
-    }
-
-    public void setBecaTipo(String becaTipo) {
-        this.becaTipo = becaTipo;
-    }
-
-    public Integer getMes() {
-        return mes;
-    }
-
-    public void setMes(Integer mes) {
-        this.mes = mes;
-    }
-
-    public BigDecimal getImporteBase() {
-        return importeBase;
-    }
-
-    public void setImporteBase(BigDecimal importeBase) {
-        this.importeBase = importeBase;
-    }
-
-    public BigDecimal getPorcentajeDescuento() {
-        return porcentajeDescuento;
-    }
-
-    public void setPorcentajeDescuento(BigDecimal porcentajeDescuento) {
-        this.porcentajeDescuento = porcentajeDescuento;
-    }
-
-    public BigDecimal getMontoDescuento() {
-        return montoDescuento;
-    }
-
-    public void setMontoDescuento(BigDecimal montoDescuento) {
-        this.montoDescuento = montoDescuento;
-    }
-
-    public BigDecimal getImporte() {
-        return importe;
-    }
-
-    public void setImporte(BigDecimal importe) {
-        this.importe = importe;
-    }
-
-    public BigDecimal getTotalPagado() {
-        return totalPagado;
-    }
-
-    public void setTotalPagado(BigDecimal totalPagado) {
-        this.totalPagado = totalPagado;
-    }
-
-    public BigDecimal getSaldoPendiente() {
-        return saldoPendiente;
-    }
-
-    public void setSaldoPendiente(BigDecimal saldoPendiente) {
-        this.saldoPendiente = saldoPendiente;
-    }
-
     public Integer getCantidadPagos() {
         return cantidadPagos;
-    }
-
-    public void setCantidadPagos(Integer cantidadPagos) {
-        this.cantidadPagos = cantidadPagos;
     }
 
     public String getEstado() {
         return estado;
     }
 
-    public void setEstado(String estado) {
-        this.estado = estado;
-    }
-
-    public LocalDate getVencimiento() {
-        return vencimiento;
-    }
-
-    public void setVencimiento(LocalDate vencimiento) {
-        this.vencimiento = vencimiento;
-    }
-
-    public String getCodigoPago() {
-        return codigoPago;
-    }
-
-    public void setCodigoPago(String codigoPago) {
-        this.codigoPago = codigoPago;
-    }
-
-    public Boolean getPagoCompleto() {
-        return pagoCompleto;
-    }
-
-    public void setPagoCompleto(Boolean pagoCompleto) {
-        this.pagoCompleto = pagoCompleto;
-    }
-
     public List<PagoItemDTO> getPagos() {
         return pagos;
-    }
-
-    public void setPagos(List<PagoItemDTO> pagos) {
-        this.pagos = pagos;
     }
 }

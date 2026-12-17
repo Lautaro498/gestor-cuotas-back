@@ -50,8 +50,7 @@ public class Pago implements EntityInterface {
     @Override
     public boolean equals(Object o) {
         if (this == o) return true;
-        if (!(o instanceof Pago)) return false;
-        Pago pago = (Pago) o;
+        if (!(o instanceof Pago pago)) return false;
         return this.id != null && Objects.equals(this.id, pago.getId());
     }
 

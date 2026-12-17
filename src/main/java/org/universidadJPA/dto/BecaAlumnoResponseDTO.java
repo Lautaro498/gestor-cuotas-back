@@ -43,9 +43,6 @@ public class BecaAlumnoResponseDTO {
     @Expose
     private LocalDate fechaHasta;
 
-    public BecaAlumnoResponseDTO() {
-    }
-
     public BecaAlumnoResponseDTO(BecaAlumno becaAlumno) {
         if (becaAlumno == null) {
             return;
@@ -71,91 +68,11 @@ public class BecaAlumnoResponseDTO {
         }
     }
 
-    public Integer getId() {
-        return id;
-    }
-
-    public void setId(Integer id) {
-        this.id = id;
-    }
-
-    public Integer getAlumnoDni() {
-        return alumnoDni;
-    }
-
-    public void setAlumnoDni(Integer alumnoDni) {
-        this.alumnoDni = alumnoDni;
-    }
-
     public String getNombreAlumno() {
         return nombreAlumno;
     }
 
-    public void setNombreAlumno(String nombreAlumno) {
-        this.nombreAlumno = nombreAlumno;
-    }
-
-    public Integer getBecaId() {
-        return becaId;
-    }
-
-    public void setBecaId(Integer becaId) {
-        this.becaId = becaId;
-    }
-
     public String getBecaTipo() {
         return becaTipo;
-    }
-
-    public void setBecaTipo(String becaTipo) {
-        this.becaTipo = becaTipo;
-    }
-
-    public BigDecimal getBecaDescuento() {
-        return becaDescuento;
-    }
-
-    public void setBecaDescuento(BigDecimal becaDescuento) {
-        this.becaDescuento = becaDescuento;
-    }
-
-    public String getDetalle() {
-        return detalle;
-    }
-
-    public void setDetalle(String detalle) {
-        this.detalle = detalle;
-    }
-
-    public String getMotivoAutorizado() {
-        return motivoAutorizado;
-    }
-
-    public void setMotivoAutorizado(String motivoAutorizado) {
-        this.motivoAutorizado = motivoAutorizado;
-    }
-
-    public String getNombreAutorizador() {
-        return nombreAutorizador;
-    }
-
-    public void setNombreAutorizador(String nombreAutorizador) {
-        this.nombreAutorizador = nombreAutorizador;
-    }
-
-    public LocalDate getFechaDesde() {
-        return fechaDesde;
-    }
-
-    public void setFechaDesde(LocalDate fechaDesde) {
-        this.fechaDesde = fechaDesde;
-    }
-
-    public LocalDate getFechaHasta() {
-        return fechaHasta;
-    }
-
-    public void setFechaHasta(LocalDate fechaHasta) {
-        this.fechaHasta = fechaHasta;
     }
 }

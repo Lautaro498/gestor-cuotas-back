@@ -29,10 +29,10 @@ public class Cuota implements EntityInterface {
 	@JoinColumn(name = "inscripcion_id", nullable = false)
 	private Inscripcion inscripcion;
 
-	// Opcional (nullable = true): una cuota puede generarse sin beca asignada
+	// Opcional: una cuota puede generarse sin beca asignada
 	@Expose
 	@ManyToOne(fetch = FetchType.EAGER)
-	@JoinColumn(name = "beca_alumno_id", nullable = true)
+	@JoinColumn(name = "beca_alumno_id")
 	private BecaAlumno becaAlumno;
 
 	// ==========================================
@@ -193,8 +193,7 @@ public class Cuota implements EntityInterface {
 	@Override
 	public boolean equals(Object o) {
 		if (this == o) return true;
-		if (!(o instanceof Cuota)) return false;
-		Cuota cuota = (Cuota) o;
+		if (!(o instanceof Cuota cuota)) return false;
 		return Objects.equals(this.getInscripcion(), cuota.getInscripcion()) &&
 				Objects.equals(this.getMes(), cuota.getMes());
 	}

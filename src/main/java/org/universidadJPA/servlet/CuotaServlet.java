@@ -124,14 +124,14 @@ public class CuotaServlet extends ServletGenerico<Cuota, CuotaController> {
                 PageRequest paginacion = extraerPaginacion(req);
                 if (paginacion != null) {
                     PaginaDTO<?> pagina = controller
-                            .buscarCuotasConResumenPaginado(alumnoDni, cicloId, mes, estado, paginacion)
+                            .findConResumenByFiltrosPaginado(alumnoDni, cicloId, mes, estado, paginacion)
                             .map(this::toListadoResponse);
 
                     resp.setStatus(HttpServletResponse.SC_OK);
                     resp.getWriter().print(gson.toJson(pagina));
                 } else {
                     List<CuotaResponseDTO> cuotas = controller
-                            .buscarCuotasConResumen(alumnoDni, cicloId, mes, estado)
+                            .findConResumenByFiltros(alumnoDni, cicloId, mes, estado)
                             .stream()
                             .map(this::toListadoResponse)
                             .toList();

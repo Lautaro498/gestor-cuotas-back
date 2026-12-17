@@ -36,12 +36,12 @@ public class DataInscripcion extends DataGenerico<Inscripcion> {
 
     @Override
     public List<Inscripcion> getAll() {
-        return buscar(null, null, null);
+        return findByFiltros(null, null, null);
     }
 
     @Override
     public PaginaDTO<Inscripcion> getAllPaginado(PageRequest paginacion) {
-        return buscarPaginado(null, null, null, paginacion);
+        return findByFiltrosPaginado(null, null, null, paginacion);
     }
 
     @Override
@@ -62,15 +62,17 @@ public class DataInscripcion extends DataGenerico<Inscripcion> {
         }
     }
 
-    public List<Inscripcion> buscar(Integer alumnoDni, Integer anio, Boolean activo) {
+    public List<Inscripcion> findByFiltros(Integer alumnoDni, Integer anio, Boolean activo) {
         List<String> condiciones = new ArrayList<>();
         Map<String, Object> params = new LinkedHashMap<>();
         construirFiltros(alumnoDni, anio, activo, condiciones, params);
 
-        String where = condiciones.isEmpty() ? "" : " WHERE " + String.join(" AND ", condiciones);
+        String where = condiciones.isEmpty() ? "" : "WHERE " + String.join(" AND ", condiciones) + " ";
         try (EntityManager em = EntityManagerUtil.getEntityManager()) {
+            // Condiciones internas fijas del DAO; todos los valores de usuario viajan por parametros nombrados.
+            //noinspection JpaQlInspection,SqlSourceToSinkFlow
             TypedQuery<Inscripcion> query = em.createQuery(
-                    SELECT_HYDRATED + where + " ORDER BY " + ORDER_DEFAULT,
+                    SELECT_HYDRATED + " " + where + "ORDER BY " + ORDER_DEFAULT,
                     Inscripcion.class
             );
             params.forEach(query::setParameter);
@@ -80,7 +82,7 @@ public class DataInscripcion extends DataGenerico<Inscripcion> {
         }
     }
 
-    public PaginaDTO<Inscripcion> buscarPaginado(Integer alumnoDni, Integer anio, Boolean activo, PageRequest paginacion) {
+    public PaginaDTO<Inscripcion> findByFiltrosPaginado(Integer alumnoDni, Integer anio, Boolean activo, PageRequest paginacion) {
         if (paginacion == null) {
             throw new IllegalArgumentException("Debe indicar los parametros de paginacion.");
         }
@@ -89,14 +91,16 @@ public class DataInscripcion extends DataGenerico<Inscripcion> {
         Map<String, Object> params = new LinkedHashMap<>();
         construirFiltros(alumnoDni, anio, activo, condiciones, params);
 
-        String where = condiciones.isEmpty() ? "" : " WHERE " + String.join(" AND ", condiciones);
+        String where = condiciones.isEmpty() ? "" : "WHERE " + String.join(" AND ", condiciones) + " ";
         try (EntityManager em = EntityManagerUtil.getEntityManager()) {
+            //noinspection JpaQlInspection,SqlSourceToSinkFlow
             TypedQuery<Long> countQuery = em.createQuery(
-                    "SELECT COUNT(i) FROM Inscripcion i" + where,
+                    "SELECT COUNT(i) FROM Inscripcion i " + where,
                     Long.class
             );
+            //noinspection JpaQlInspection,SqlSourceToSinkFlow
             TypedQuery<Inscripcion> dataQuery = em.createQuery(
-                    SELECT_HYDRATED + where + " ORDER BY " + ORDER_DEFAULT,
+                    SELECT_HYDRATED + " " + where + "ORDER BY " + ORDER_DEFAULT,
                     Inscripcion.class
             );
             for (Map.Entry<String, Object> entry : params.entrySet()) {
@@ -218,31 +222,6 @@ public class DataInscripcion extends DataGenerico<Inscripcion> {
         }
     }
 
-    public List<Inscripcion> getByAlumno(Alumno alumno) {
-        if (alumno == null || alumno.getDni() == null) {
-            throw new IllegalArgumentException("El alumno debe contener un DNI valido.");
-        }
-        return buscar(alumno.getDni(), null, null);
-    }
-
-    public PaginaDTO<Inscripcion> getByAlumnoPaginado(Alumno alumno, PageRequest paginacion) {
-        if (alumno == null || alumno.getDni() == null) {
-            throw new IllegalArgumentException("El alumno debe contener un DNI valido.");
-        }
-        return buscarPaginado(alumno.getDni(), null, null, paginacion);
-    }
-
-    public List<Inscripcion> migrarInscripcionesTransaccional(
-            List<Inscripcion> inscripcionesAGenerar,
-            List<Inscripcion> inscripcionesABaja
-    ) {
-        return migrarInscripcionesTransaccional(inscripcionesAGenerar, inscripcionesABaja, null);
-    }
-
-    /**
-     * Ejecuta en una unica transaccion las bajas del ciclo anterior (con motivoBaja opcional)
-     * y las altas en el ciclo nuevo.
-     */
     public List<Inscripcion> migrarInscripcionesTransaccional(
             List<Inscripcion> inscripcionesAGenerar,
             List<Inscripcion> inscripcionesABaja,

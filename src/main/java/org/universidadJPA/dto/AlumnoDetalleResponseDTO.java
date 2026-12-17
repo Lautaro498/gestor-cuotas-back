@@ -8,20 +8,16 @@ import org.universidadJPA.entities.Inscripcion;
 public class AlumnoDetalleResponseDTO {
 
     @Expose
-    private AlumnoResponseDTO alumno;
+    private final AlumnoResponseDTO alumno;
 
     @Expose
-    private InscripcionActualDTO inscripcionActual;
+    private final InscripcionActualDTO inscripcionActual;
 
     @Expose
-    private BecaAlumnoResponseDTO becaVigente;
+    private final BecaAlumnoResponseDTO becaVigente;
 
     @Expose
-    private ResumenCuotasAlumnoDTO resumenCuotas;
-
-    public AlumnoDetalleResponseDTO() {
-        this.resumenCuotas = new ResumenCuotasAlumnoDTO();
-    }
+    private final ResumenCuotasAlumnoDTO resumenCuotas;
 
     public AlumnoDetalleResponseDTO(
             Alumno alumno,
@@ -40,31 +36,15 @@ public class AlumnoDetalleResponseDTO {
         return alumno;
     }
 
-    public void setAlumno(AlumnoResponseDTO alumno) {
-        this.alumno = alumno;
-    }
-
     public InscripcionActualDTO getInscripcionActual() {
         return inscripcionActual;
-    }
-
-    public void setInscripcionActual(InscripcionActualDTO inscripcionActual) {
-        this.inscripcionActual = inscripcionActual;
     }
 
     public BecaAlumnoResponseDTO getBecaVigente() {
         return becaVigente;
     }
 
-    public void setBecaVigente(BecaAlumnoResponseDTO becaVigente) {
-        this.becaVigente = becaVigente;
-    }
-
     public ResumenCuotasAlumnoDTO getResumenCuotas() {
         return resumenCuotas;
-    }
-
-    public void setResumenCuotas(ResumenCuotasAlumnoDTO resumenCuotas) {
-        this.resumenCuotas = resumenCuotas;
     }
 }

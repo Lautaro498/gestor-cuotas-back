@@ -142,17 +142,17 @@ public class CuotaController extends ControllerGenerico<Cuota, DataCuota>{
         return dao.getById(existente);
     }
 
-    public List<CuotaConResumenPagos> buscarCuotasConResumen(
+    public List<CuotaConResumenPagos> findConResumenByFiltros(
             Integer alumnoDni,
             Integer cicloId,
             Integer mes,
             EstadoCuota estado
     ) {
         validarFiltrosCuota(alumnoDni, mes);
-        return ((DataCuota) dao).buscarConResumen(alumnoDni, cicloId, mes, estado);
+        return ((DataCuota) dao).findConResumenByFiltros(alumnoDni, cicloId, mes, estado);
     }
 
-    public PaginaDTO<CuotaConResumenPagos> buscarCuotasConResumenPaginado(
+    public PaginaDTO<CuotaConResumenPagos> findConResumenByFiltrosPaginado(
             Integer alumnoDni,
             Integer cicloId,
             Integer mes,
@@ -163,7 +163,7 @@ public class CuotaController extends ControllerGenerico<Cuota, DataCuota>{
             throw new IllegalArgumentException("Debe indicar los parametros de paginacion.");
         }
         validarFiltrosCuota(alumnoDni, mes);
-        return ((DataCuota) dao).buscarConResumenPaginado(alumnoDni, cicloId, mes, estado, paginacion);
+        return ((DataCuota) dao).findConResumenByFiltrosPaginado(alumnoDni, cicloId, mes, estado, paginacion);
     }
 
     public ResumenCuotasDTO getResumenCuotas(
@@ -174,25 +174,6 @@ public class CuotaController extends ControllerGenerico<Cuota, DataCuota>{
     ) {
         validarFiltrosCuota(alumnoDni, mes);
         return ((DataCuota) dao).getResumenGeneral(alumnoDni, cicloId, mes, estado);
-    }
-
-    public List<Cuota> buscarCuotas(Integer alumnoDni, Integer cicloId, Integer mes, EstadoCuota estado) {
-        validarFiltrosCuota(alumnoDni, mes);
-        return ((DataCuota) dao).buscar(alumnoDni, cicloId, mes, estado);
-    }
-
-    public PaginaDTO<Cuota> buscarCuotasPaginado(
-            Integer alumnoDni,
-            Integer cicloId,
-            Integer mes,
-            EstadoCuota estado,
-            PageRequest paginacion
-    ) {
-        if (paginacion == null) {
-            throw new IllegalArgumentException("Debe indicar los parametros de paginacion.");
-        }
-        validarFiltrosCuota(alumnoDni, mes);
-        return ((DataCuota) dao).buscarPaginado(alumnoDni, cicloId, mes, estado, paginacion);
     }
 
     private void validarFiltrosCuota(Integer alumnoDni, Integer mes) {
@@ -206,35 +187,6 @@ public class CuotaController extends ControllerGenerico<Cuota, DataCuota>{
                 throw new RecursoNoEncontradoException("No existe un alumno registrado con el DNI " + alumnoDni);
             }
         }
-    }
-
-    public List<Cuota> getCuotasByAlumno(Alumno a) {
-        if (a == null || a.getDni() == null) {
-            throw new IllegalArgumentException("Debe indicar un alumno con DNI valido.");
-        }
-
-        Alumno alumnoExistente = alumnoDao.getById(a);
-        if (alumnoExistente == null) {
-            throw new RecursoNoEncontradoException("No existe un alumno registrado con el DNI " + a.getDni());
-        }
-
-        return ((DataCuota) dao).getByAlumno(alumnoExistente);
-    }
-
-    public PaginaDTO<Cuota> getCuotasByAlumnoPaginado(Alumno a, PageRequest paginacion) {
-        if (a == null || a.getDni() == null) {
-            throw new IllegalArgumentException("Debe indicar un alumno con DNI valido.");
-        }
-        if (paginacion == null) {
-            throw new IllegalArgumentException("Debe indicar los parametros de paginacion.");
-        }
-
-        Alumno alumnoExistente = alumnoDao.getById(a);
-        if (alumnoExistente == null) {
-            throw new RecursoNoEncontradoException("No existe un alumno registrado con el DNI " + a.getDni());
-        }
-
-        return ((DataCuota) dao).getByAlumnoPaginado(alumnoExistente, paginacion);
     }
 
     public List<Cuota> generarCuotas(CicloLectivo cl, Integer mesDesde, Integer mesHasta, BigDecimal importeBase){

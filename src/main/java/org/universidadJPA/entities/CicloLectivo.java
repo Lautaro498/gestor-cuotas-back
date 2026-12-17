@@ -109,9 +109,7 @@ public class CicloLectivo implements EntityInterface {
 	@Override
 	public boolean equals(Object o) {
 		if (this == o) return true;
-		if (!(o instanceof CicloLectivo)) return false;
-
-		CicloLectivo that = (CicloLectivo) o;
+		if (!(o instanceof CicloLectivo that)) return false;
 
 		// La igualdad de negocio la define la combinación exacta del Año y el Curso
 		return ( Objects.equals(this.getAnioLectivo(), that.getAnioLectivo()) && 	Objects.equals(this.getCurso(), that.getCurso()) );

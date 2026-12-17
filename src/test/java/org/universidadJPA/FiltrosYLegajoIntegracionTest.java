@@ -39,7 +39,6 @@ class FiltrosYLegajoIntegracionTest {
     private static CicloLectivo ciclo2025;
     private static CicloLectivo ciclo2026;
     private static CicloLectivo ciclo2027;
-    private static Inscripcion inscAlumno1_2025;
     private static Inscripcion inscAlumno1_2026;
     private static Inscripcion inscAlumno2_2026;
     private static Cuota cuotaPagada;
@@ -57,8 +56,7 @@ class FiltrosYLegajoIntegracionTest {
         pagoController = new PagoController();
         becaAlumnoController = new BecaAlumnoController();
 
-        EntityManager em = EntityManagerUtil.getEntityManager();
-        try {
+        try (EntityManager em = EntityManagerUtil.getEntityManager()) {
             em.getTransaction().begin();
 
             Usuario padre1 = new Usuario(null, "familia.gomez@test.edu", Rol.ALUMNO_PADRE, "$2a$12$hash1", true);
@@ -95,7 +93,7 @@ class FiltrosYLegajoIntegracionTest {
             em.persist(ciclo2026);
             em.persist(ciclo2027);
 
-            inscAlumno1_2025 = new Inscripcion();
+            Inscripcion inscAlumno1_2025 = new Inscripcion();
             inscAlumno1_2025.setAlumno(a1);
             inscAlumno1_2025.setCicloLectivo(ciclo2025);
             inscAlumno1_2025.setFechaInscripcion(LocalDate.of(2025, 2, 10));
@@ -163,8 +161,6 @@ class FiltrosYLegajoIntegracionTest {
             em.persist(cuotaPendiente);
 
             em.getTransaction().commit();
-        } finally {
-            em.close();
         }
     }
 
@@ -175,18 +171,18 @@ class FiltrosYLegajoIntegracionTest {
 
     @Test
     void alumnosBuscarPorQMatcheaApellidoNombreYDniParcialYRespetaPaginacion() {
-        List<Alumno> porApellido = alumnoController.buscar("gom", null);
+        List<Alumno> porApellido = alumnoController.findByFiltros("gom", null);
         assertEquals(2, porApellido.size());
 
-        List<Alumno> porNombre = alumnoController.buscar("marti", null);
+        List<Alumno> porNombre = alumnoController.findByFiltros("marti", null);
         assertEquals(1, porNombre.size());
         assertEquals(41999888, porNombre.getFirst().getDni());
 
-        List<Alumno> porDni = alumnoController.buscar("1112", null);
+        List<Alumno> porDni = alumnoController.findByFiltros("1112", null);
         assertEquals(1, porDni.size());
         assertEquals(40111222, porDni.getFirst().getDni());
 
-        PaginaDTO<Alumno> paginado = alumnoController.buscarPaginado("gom", null, new PageRequest(1, 1));
+        PaginaDTO<Alumno> paginado = alumnoController.findByFiltrosPaginado("gom", null, new PageRequest(1, 1));
         assertEquals(2, paginado.getTotalElements());
         assertEquals(2, paginado.getTotalPages());
         assertEquals(1, paginado.getData().size());
@@ -196,7 +192,7 @@ class FiltrosYLegajoIntegracionTest {
     @Test
     void cuotasFiltrosIncluyendoImpagaOrdenDescendenteYSinCargarPagosEnMemoria() {
         // Estado PAGADA
-        List<CuotaConResumenPagos> pagadas = cuotaController.buscarCuotasConResumen(null, ciclo2026.getId(), null, EstadoCuota.PAGADA);
+        List<CuotaConResumenPagos> pagadas = cuotaController.findConResumenByFiltros(null, ciclo2026.getId(), null, EstadoCuota.PAGADA);
         assertEquals(1, pagadas.size());
         assertEquals(cuotaPagada.getId(), pagadas.getFirst().cuota().getId());
         assertEquals("Merito Academico", pagadas.getFirst().cuota().getBecaAlumno().getBeca().getTipo());
@@ -204,7 +200,7 @@ class FiltrosYLegajoIntegracionTest {
         assertFalse(Persistence.getPersistenceUtil().isLoaded(pagadas.getFirst().cuota(), "pagos"));
 
         // Estado PARCIAL (2 pagos parciales -> totalPagado=15000, cantidadPagos=2, pagos LAZY sin cargar)
-        List<CuotaConResumenPagos> parciales = cuotaController.buscarCuotasConResumen(null, ciclo2026.getId(), null, EstadoCuota.PARCIAL);
+        List<CuotaConResumenPagos> parciales = cuotaController.findConResumenByFiltros(null, ciclo2026.getId(), null, EstadoCuota.PARCIAL);
         assertEquals(1, parciales.size());
         assertEquals(cuotaParcial.getId(), parciales.getFirst().cuota().getId());
         assertEquals(2, parciales.getFirst().cantidadPagos());
@@ -212,21 +208,21 @@ class FiltrosYLegajoIntegracionTest {
         assertFalse(Persistence.getPersistenceUtil().isLoaded(parciales.getFirst().cuota(), "pagos"));
 
         // Estado VENCIDA
-        List<CuotaConResumenPagos> vencidas = cuotaController.buscarCuotasConResumen(null, ciclo2026.getId(), null, EstadoCuota.VENCIDA);
+        List<CuotaConResumenPagos> vencidas = cuotaController.findConResumenByFiltros(null, ciclo2026.getId(), null, EstadoCuota.VENCIDA);
         assertEquals(1, vencidas.size());
         assertEquals(cuotaVencida.getId(), vencidas.getFirst().cuota().getId());
 
         // Estado PENDIENTE (solo cuotaPendiente, excluye cuotaParcial porque totalPagado > 0)
-        List<CuotaConResumenPagos> pendientes = cuotaController.buscarCuotasConResumen(null, ciclo2026.getId(), null, EstadoCuota.PENDIENTE);
+        List<CuotaConResumenPagos> pendientes = cuotaController.findConResumenByFiltros(null, ciclo2026.getId(), null, EstadoCuota.PENDIENTE);
         assertEquals(1, pendientes.size());
         assertEquals(cuotaPendiente.getId(), pendientes.getFirst().cuota().getId());
 
         // Nuevo filtro IMPAGA (incluye PARCIAL + VENCIDA + PENDIENTE = 3 cuotas)
-        List<CuotaConResumenPagos> impagas = cuotaController.buscarCuotasConResumen(null, ciclo2026.getId(), null, EstadoCuota.IMPAGA);
+        List<CuotaConResumenPagos> impagas = cuotaController.findConResumenByFiltros(null, ciclo2026.getId(), null, EstadoCuota.IMPAGA);
         assertEquals(3, impagas.size());
 
         // Paginacion por alumno: orden DESC por vencimiento (parcial hoy+10, vencida hoy-10, pagada hoy-40)
-        PaginaDTO<CuotaConResumenPagos> pagina1 = cuotaController.buscarCuotasConResumenPaginado(
+        PaginaDTO<CuotaConResumenPagos> pagina1 = cuotaController.findConResumenByFiltrosPaginado(
                 40111222, null, null, null, new PageRequest(1, 2)
         );
         assertEquals(3, pagina1.getTotalElements());
@@ -248,7 +244,7 @@ class FiltrosYLegajoIntegracionTest {
 
         // Mes invalido -> IllegalArgumentException (400)
         assertThrows(IllegalArgumentException.class,
-                () -> cuotaController.buscarCuotasConResumen(null, null, 13, null));
+                () -> cuotaController.findConResumenByFiltros(null, null, 13, null));
     }
 
     @Test
@@ -283,30 +279,30 @@ class FiltrosYLegajoIntegracionTest {
     void pagosFiltrosCombinablesFormaPagoYRangoFechasYPaginacion() {
         LocalDate hoy = LocalDate.now();
 
-        List<Pago> transferencias = pagoController.buscarPagos("transferencia", null, null);
+        List<Pago> transferencias = pagoController.findByFiltros("transferencia", null, null);
         assertEquals(1, transferencias.size());
         assertEquals(40111222, transferencias.getFirst().getCuota().getInscripcion().getAlumno().getDni());
 
-        List<Pago> recientes = pagoController.buscarPagos(null, hoy.minusDays(10), hoy);
+        List<Pago> recientes = pagoController.findByFiltros(null, hoy.minusDays(10), hoy);
         assertEquals(2, recientes.size());
         assertEquals("EFECTIVO", recientes.getFirst().getFormaPago());
 
-        PaginaDTO<Pago> pagina = pagoController.buscarPagosPaginado(null, hoy.minusDays(60), hoy, new PageRequest(1, 1));
+        PaginaDTO<Pago> pagina = pagoController.findByFiltrosPaginado(null, hoy.minusDays(60), hoy, new PageRequest(1, 1));
         assertEquals(3, pagina.getTotalElements());
         assertEquals(1, pagina.getData().size());
         assertEquals("EFECTIVO", pagina.getData().getFirst().getFormaPago());
 
         // fechaDesde > fechaHasta -> 400
         assertThrows(IllegalArgumentException.class,
-                () -> pagoController.buscarPagos(null, hoy, hoy.minusDays(1)));
+                () -> pagoController.findByFiltros(null, hoy, hoy.minusDays(1)));
     }
 
     @Test
     void inscripcionesFiltrosAnioActivoMotivoBajaYMigracion() {
-        List<Inscripcion> activas2026 = inscripcionController.buscarInscripciones(null, 2026, true);
+        List<Inscripcion> activas2026 = inscripcionController.findByFiltros(null, 2026, true);
         assertEquals(2, activas2026.size());
 
-        List<Inscripcion> inactivas2025 = inscripcionController.buscarInscripciones(null, 2025, false);
+        List<Inscripcion> inactivas2025 = inscripcionController.findByFiltros(null, 2025, false);
         assertEquals(1, inactivas2025.size());
         assertEquals("Fin de ciclo 2025", inactivas2025.getFirst().getMotivoBaja());
 
@@ -333,7 +329,7 @@ class FiltrosYLegajoIntegracionTest {
         assertTrue(nuevas.getFirst().getActivo());
         assertNull(nuevas.getFirst().getMotivoBaja());
 
-        List<Inscripcion> historialA3 = inscripcionController.buscarInscripciones(42555666, 2025, false);
+        List<Inscripcion> historialA3 = inscripcionController.findByFiltros(42555666, 2025, false);
         assertEquals(1, historialA3.size());
         assertEquals("Promovido por migración al ciclo 2027 3° 2ª", historialA3.getFirst().getMotivoBaja());
     }

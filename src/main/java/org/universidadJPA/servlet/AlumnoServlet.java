@@ -130,12 +130,12 @@ public class AlumnoServlet extends ServletGenerico<Alumno, AlumnoController> {
                 try {
                     PageRequest paginacion = extraerPaginacion(req);
                     if (paginacion != null) {
-                        PaginaDTO<?> pagina = controller.buscarPaginado(q, apellido, paginacion)
+                        PaginaDTO<?> pagina = controller.findByFiltrosPaginado(q, apellido, paginacion)
                                 .map(this::toResponse);
                         resp.setStatus(HttpServletResponse.SC_OK);
                         resp.getWriter().print(gson.toJson(pagina));
                     } else {
-                        List<Alumno> alumnosEncontrados = controller.buscar(q, apellido);
+                        List<Alumno> alumnosEncontrados = controller.findByFiltros(q, apellido);
                         resp.setStatus(HttpServletResponse.SC_OK);
                         resp.getWriter().print(gson.toJson(toResponseList(alumnosEncontrados)));
                     }

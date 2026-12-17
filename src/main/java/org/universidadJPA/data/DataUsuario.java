@@ -20,8 +20,7 @@ public class DataUsuario extends DataGenerico<Usuario> {
         if (u == null || u.getEmail() == null || u.getEmail().isBlank()) {
             throw new IllegalArgumentException("Debe ingresar un email valido.");
         }
-        EntityManager em = EntityManagerUtil.getEntityManager();
-        try {
+        try (EntityManager em = EntityManagerUtil.getEntityManager()) {
             String emailBuscado = u.getEmail().trim().toLowerCase();
             String jpql = "SELECT u FROM Usuario u WHERE LOWER(u.email) = :email";
             TypedQuery<Usuario> query = em.createQuery(jpql, Usuario.class);
@@ -32,10 +31,6 @@ public class DataUsuario extends DataGenerico<Usuario> {
             return null;
         } catch (Exception e) {
             throw traducirErrorPersistencia(e, "Error al buscar usuario por email");
-        } finally {
-            if (em.isOpen()) {
-                em.close();
-            }
         }
     }
 }

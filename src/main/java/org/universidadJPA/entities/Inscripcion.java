@@ -86,8 +86,7 @@ public class Inscripcion implements EntityInterface {
     @Override
     public boolean equals(Object o) {
         if (this == o) return true;
-        if (!(o instanceof Inscripcion)) return false;
-        Inscripcion that = (Inscripcion) o;
+        if (!(o instanceof Inscripcion that)) return false;
         return Objects.equals(this.getAlumno(), that.getAlumno()) &&
                 Objects.equals(this.getCicloLectivo(), that.getCicloLectivo());
     }

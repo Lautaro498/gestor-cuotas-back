@@ -40,12 +40,12 @@ public class DataPago extends DataGenerico<Pago> {
 
     @Override
     public List<Pago> getAll() {
-        return buscar(null, null, null);
+        return findByFiltros(null, null, null);
     }
 
     @Override
     public PaginaDTO<Pago> getAllPaginado(PageRequest paginacion) {
-        return buscarPaginado(null, null, null, paginacion);
+        return findByFiltrosPaginado(null, null, null, paginacion);
     }
 
     @Override
@@ -129,15 +129,17 @@ public class DataPago extends DataGenerico<Pago> {
         throw new ReglaNegocioException("No es posible eliminar un pago registrado.");
     }
 
-    public List<Pago> buscar(String formaPago, LocalDate fechaDesde, LocalDate fechaHasta) {
+    public List<Pago> findByFiltros(String formaPago, LocalDate fechaDesde, LocalDate fechaHasta) {
         List<String> condiciones = new ArrayList<>();
         Map<String, Object> params = new LinkedHashMap<>();
         construirFiltros(formaPago, fechaDesde, fechaHasta, condiciones, params);
 
-        String where = condiciones.isEmpty() ? "" : " WHERE " + String.join(" AND ", condiciones);
+        String where = condiciones.isEmpty() ? "" : "WHERE " + String.join(" AND ", condiciones) + " ";
         try (EntityManager em = EntityManagerUtil.getEntityManager()) {
+            // Condiciones internas fijas del DAO; todos los valores de usuario viajan por parametros nombrados.
+            //noinspection JpaQlInspection,SqlSourceToSinkFlow
             TypedQuery<Pago> query = em.createQuery(
-                    SELECT_HYDRATED + where + " ORDER BY " + ORDER_DEFAULT,
+                    SELECT_HYDRATED + " " + where + "ORDER BY " + ORDER_DEFAULT,
                     Pago.class
             );
             params.forEach(query::setParameter);
@@ -151,7 +153,7 @@ public class DataPago extends DataGenerico<Pago> {
      * Paginacion server-side en 2 pasos para evitar paginacion en memoria de Hibernate
      * al hidratar c.pagos (necesario para calcular cuotaSaldoPendiente en PagoResponseDTO).
      */
-    public PaginaDTO<Pago> buscarPaginado(
+    public PaginaDTO<Pago> findByFiltrosPaginado(
             String formaPago,
             LocalDate fechaDesde,
             LocalDate fechaHasta,
@@ -165,10 +167,11 @@ public class DataPago extends DataGenerico<Pago> {
         Map<String, Object> params = new LinkedHashMap<>();
         construirFiltros(formaPago, fechaDesde, fechaHasta, condiciones, params);
 
-        String where = condiciones.isEmpty() ? "" : " WHERE " + String.join(" AND ", condiciones);
+        String where = condiciones.isEmpty() ? "" : "WHERE " + String.join(" AND ", condiciones) + " ";
         try (EntityManager em = EntityManagerUtil.getEntityManager()) {
+            //noinspection JpaQlInspection,SqlSourceToSinkFlow
             TypedQuery<Long> countQuery = em.createQuery(
-                    "SELECT COUNT(p) FROM Pago p" + where,
+                    "SELECT COUNT(p) FROM Pago p " + where,
                     Long.class
             );
             params.forEach(countQuery::setParameter);
@@ -177,8 +180,9 @@ public class DataPago extends DataGenerico<Pago> {
                 return new PaginaDTO<>(List.of(), paginacion.getPage(), paginacion.getSize(), 0);
             }
 
+            //noinspection JpaQlInspection,SqlSourceToSinkFlow
             TypedQuery<Integer> idsQuery = em.createQuery(
-                    "SELECT p.id FROM Pago p" + where + " ORDER BY " + ORDER_DEFAULT,
+                    "SELECT p.id FROM Pago p " + where + "ORDER BY " + ORDER_DEFAULT,
                     Integer.class
             );
             params.forEach(idsQuery::setParameter);

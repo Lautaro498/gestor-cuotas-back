@@ -45,12 +45,12 @@ public class PagoController extends ControllerGenerico<Pago, DataPago> {
         return super.add(p);
     }
 
-    public List<Pago> buscarPagos(String formaPago, LocalDate fechaDesde, LocalDate fechaHasta) {
+    public List<Pago> findByFiltros(String formaPago, LocalDate fechaDesde, LocalDate fechaHasta) {
         validarRangoFechas(fechaDesde, fechaHasta);
-        return ((DataPago) dao).buscar(formaPago, fechaDesde, fechaHasta);
+        return ((DataPago) dao).findByFiltros(formaPago, fechaDesde, fechaHasta);
     }
 
-    public PaginaDTO<Pago> buscarPagosPaginado(
+    public PaginaDTO<Pago> findByFiltrosPaginado(
             String formaPago,
             LocalDate fechaDesde,
             LocalDate fechaHasta,
@@ -60,7 +60,7 @@ public class PagoController extends ControllerGenerico<Pago, DataPago> {
             throw new IllegalArgumentException("Debe indicar los parametros de paginacion.");
         }
         validarRangoFechas(fechaDesde, fechaHasta);
-        return ((DataPago) dao).buscarPaginado(formaPago, fechaDesde, fechaHasta, paginacion);
+        return ((DataPago) dao).findByFiltrosPaginado(formaPago, fechaDesde, fechaHasta, paginacion);
     }
 
     private void validarRangoFechas(LocalDate fechaDesde, LocalDate fechaHasta) {

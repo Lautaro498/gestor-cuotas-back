@@ -145,28 +145,19 @@ public final class AlumnoController extends ControllerGenerico<Alumno, DataAlumn
         return ((DataAlumno) dao).perteneceAUsuario(alumno, usuario);
     }
 
-    public List<Alumno> buscar(String q, String apellido) {
-        return ((DataAlumno) dao).buscar(q, apellido);
+    /**
+     * Busca alumnos aplicando filtros combinables:
+     * - {@code q}: busqueda parcial por apellido, nombre o DNI.
+     * - {@code apellido}: filtro retrocompatible solo por apellido.
+     */
+    public List<Alumno> findByFiltros(String q, String apellido) {
+        return ((DataAlumno) dao).findByFiltros(q, apellido);
     }
 
-    public PaginaDTO<Alumno> buscarPaginado(String q, String apellido, PageRequest paginacion) {
+    public PaginaDTO<Alumno> findByFiltrosPaginado(String q, String apellido, PageRequest paginacion) {
         if (paginacion == null) {
             throw new IllegalArgumentException("Debe indicar los parametros de paginacion.");
         }
-        return ((DataAlumno) dao).buscarPaginado(q, apellido, paginacion);
-    }
-
-    public List<Alumno> getByApellido(Alumno a) {
-        return ((DataAlumno) dao).getByApellido(a);
-    }
-
-    public PaginaDTO<Alumno> getByApellidoPaginado(Alumno a, PageRequest paginacion) {
-        if (a == null || a.getApellido() == null || a.getApellido().isBlank()) {
-            throw new IllegalArgumentException("Debe indicar un apellido valido para buscar.");
-        }
-        if (paginacion == null) {
-            throw new IllegalArgumentException("Debe indicar los parametros de paginacion.");
-        }
-        return ((DataAlumno) dao).getByApellidoPaginado(a, paginacion);
+        return ((DataAlumno) dao).findByFiltrosPaginado(q, apellido, paginacion);
     }
 }

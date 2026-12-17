@@ -45,15 +45,22 @@ public class DataAlumno extends DataGenerico<Alumno> {
         }
     }
 
-    public List<Alumno> buscar(String q, String apellido) {
+    /**
+     * Busca alumnos aplicando filtros combinables:
+     * - {@code q}: busqueda parcial case-insensitive por apellido, nombre o DNI.
+     * - {@code apellido}: filtro retrocompatible solo por apellido.
+     */
+    public List<Alumno> findByFiltros(String q, String apellido) {
         List<String> condiciones = new ArrayList<>();
         Map<String, Object> params = new LinkedHashMap<>();
         construirFiltros(q, apellido, condiciones, params);
 
-        String where = condiciones.isEmpty() ? "" : " WHERE " + String.join(" AND ", condiciones);
+        String where = condiciones.isEmpty() ? "" : "WHERE " + String.join(" AND ", condiciones) + " ";
         try (EntityManager em = EntityManagerUtil.getEntityManager()) {
+            // Condiciones internas fijas del DAO; todos los valores de usuario viajan por parametros nombrados.
+            //noinspection JpaQlInspection,SqlSourceToSinkFlow
             TypedQuery<Alumno> query = em.createQuery(
-                    "SELECT e FROM Alumno e" + where + " ORDER BY " + getDefaultOrderBy(),
+                    "SELECT e FROM Alumno e " + where + "ORDER BY " + getDefaultOrderBy(),
                     Alumno.class
             );
             params.forEach(query::setParameter);
@@ -63,7 +70,7 @@ public class DataAlumno extends DataGenerico<Alumno> {
         }
     }
 
-    public PaginaDTO<Alumno> buscarPaginado(String q, String apellido, PageRequest paginacion) {
+    public PaginaDTO<Alumno> findByFiltrosPaginado(String q, String apellido, PageRequest paginacion) {
         if (paginacion == null) {
             throw new IllegalArgumentException("Debe indicar los parametros de paginacion.");
         }
@@ -71,14 +78,16 @@ public class DataAlumno extends DataGenerico<Alumno> {
         Map<String, Object> params = new LinkedHashMap<>();
         construirFiltros(q, apellido, condiciones, params);
 
-        String where = condiciones.isEmpty() ? "" : " WHERE " + String.join(" AND ", condiciones);
+        String where = condiciones.isEmpty() ? "" : "WHERE " + String.join(" AND ", condiciones) + " ";
         try (EntityManager em = EntityManagerUtil.getEntityManager()) {
+            //noinspection JpaQlInspection,SqlSourceToSinkFlow
             TypedQuery<Long> countQuery = em.createQuery(
-                    "SELECT COUNT(e) FROM Alumno e" + where,
+                    "SELECT COUNT(e) FROM Alumno e " + where,
                     Long.class
             );
+            //noinspection JpaQlInspection,SqlSourceToSinkFlow
             TypedQuery<Alumno> dataQuery = em.createQuery(
-                    "SELECT e FROM Alumno e" + where + " ORDER BY " + getDefaultOrderBy(),
+                    "SELECT e FROM Alumno e " + where + "ORDER BY " + getDefaultOrderBy(),
                     Alumno.class
             );
             for (Map.Entry<String, Object> entry : params.entrySet()) {
@@ -111,20 +120,6 @@ public class DataAlumno extends DataGenerico<Alumno> {
             condiciones.add("LOWER(e.apellido) LIKE :apellido");
             params.put("apellido", "%" + apellido.trim().toLowerCase() + "%");
         }
-    }
-
-    public List<Alumno> getByApellido(Alumno a) {
-        if (a == null || a.getApellido() == null || a.getApellido().isBlank()) {
-            throw new IllegalArgumentException("Debe ingresar un apellido valido para filtrar.");
-        }
-        return buscar(null, a.getApellido());
-    }
-
-    public PaginaDTO<Alumno> getByApellidoPaginado(Alumno a, PageRequest paginacion) {
-        if (a == null || a.getApellido() == null || a.getApellido().isBlank()) {
-            throw new IllegalArgumentException("Debe ingresar un apellido valido para filtrar.");
-        }
-        return buscarPaginado(null, a.getApellido(), paginacion);
     }
 
     /**

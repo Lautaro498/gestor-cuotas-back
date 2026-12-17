@@ -8,22 +8,22 @@ import java.math.RoundingMode;
 public class ResumenCuotasDTO {
 
     @Expose
-    private long totalCuotas;
+    private final long totalCuotas;
 
     @Expose
-    private long cuotasPagas;
+    private final long cuotasPagas;
 
     @Expose
-    private BigDecimal totalEmitido;
+    private final BigDecimal totalEmitido;
 
     @Expose
-    private BigDecimal totalBonificado;
+    private final BigDecimal totalBonificado;
 
     @Expose
-    private BigDecimal totalRecaudado;
+    private final BigDecimal totalRecaudado;
 
     @Expose
-    private BigDecimal totalPendiente;
+    private final BigDecimal totalPendiente;
 
     public ResumenCuotasDTO() {
         this(0L, 0L, BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.ZERO);
@@ -49,47 +49,23 @@ public class ResumenCuotasDTO {
         return totalCuotas;
     }
 
-    public void setTotalCuotas(long totalCuotas) {
-        this.totalCuotas = totalCuotas;
-    }
-
     public long getCuotasPagas() {
         return cuotasPagas;
-    }
-
-    public void setCuotasPagas(long cuotasPagas) {
-        this.cuotasPagas = cuotasPagas;
     }
 
     public BigDecimal getTotalEmitido() {
         return totalEmitido;
     }
 
-    public void setTotalEmitido(BigDecimal totalEmitido) {
-        this.totalEmitido = totalEmitido;
-    }
-
     public BigDecimal getTotalBonificado() {
         return totalBonificado;
-    }
-
-    public void setTotalBonificado(BigDecimal totalBonificado) {
-        this.totalBonificado = totalBonificado;
     }
 
     public BigDecimal getTotalRecaudado() {
         return totalRecaudado;
     }
 
-    public void setTotalRecaudado(BigDecimal totalRecaudado) {
-        this.totalRecaudado = totalRecaudado;
-    }
-
     public BigDecimal getTotalPendiente() {
         return totalPendiente;
-    }
-
-    public void setTotalPendiente(BigDecimal totalPendiente) {
-        this.totalPendiente = totalPendiente;
     }
 }

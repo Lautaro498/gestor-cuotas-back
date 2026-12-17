@@ -53,8 +53,7 @@ public class Beca implements EntityInterface {
     @Override
     public boolean equals(Object o) {
         if (this == o) return true;
-        if (!(o instanceof Beca)) return false;
-        Beca beca = (Beca) o;
+        if (!(o instanceof Beca beca)) return false;
         return Objects.equals(this.getTipo(), beca.getTipo());
     }
 

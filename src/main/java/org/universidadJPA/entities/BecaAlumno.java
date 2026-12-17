@@ -75,8 +75,7 @@ public class BecaAlumno implements EntityInterface {
     @Override
     public boolean equals(Object o) {
         if (this == o) return true;
-        if (!(o instanceof BecaAlumno)) return false;
-        BecaAlumno that = (BecaAlumno) o;
+        if (!(o instanceof BecaAlumno that)) return false;
         return Objects.equals(this.getAlumno(), that.getAlumno()) &&
                 Objects.equals(this.getBeca(), that.getBeca()) &&
                 Objects.equals(this.getFechaDesde(), that.getFechaDesde());
