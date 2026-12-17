@@ -1,7 +1,7 @@
 # Documentación Técnica — Backend `UniversidadJPA`
 
 > **Audiencia:** Docentes evaluadores, desarrolladores backend y desarrolladores frontend (Angular) que necesiten comprender la arquitectura, las decisiones de diseño, la seguridad y el uso completo de la API sin depender de un agente de IA.  
-> **Versión:** 3.0 · **Fecha:** 16/12/2026
+> **Versión:** 3.1 · **Fecha:** 17/12/2026
 
 ---
 
@@ -44,11 +44,11 @@ flowchart LR
 | Paquete | Clases Clave | Responsabilidad Principal |
 | :--- | :--- | :--- |
 | `filter/` | `CorsFilter`, `AuthFilter` | Filtros HTTP registrados en `WEB-INF/web.xml` en orden estricto (`CorsFilter` primero, `AuthFilter` segundo). |
-| `servlet/` | `ServletGenerico<T,C>`, `AuthServlet`, 10 servlets de recurso, `LocalDateAdapterUtil` | Enrutamiento HTTP, parseo estricto de query params y JSON, guardas RBAC/Anti-IDOR y transformación a DTOs de salida. |
-| `controller/` | `ControllerInterface`, `ControllerGenerico<T,D>`, 10 controllers | Reglas de negocio, validaciones de dominio, hidratación de entidades referenciadas y orquestación de operaciones complejas. |
-| `data/` | `EntityManagerUtil`, `DataGenerico<T>`, `DataAlumno`, `DataCuota`, `DataPago`, `DataInscripcion`, `DataBecaAlumno`, `DataUsuario`, `DataCurso` | Acceso a datos con JPA/Hibernate, manejo manual de transacciones (`begin`/`commit`/`rollback`), consultas JPQL optimizadas y traducción de `SQLState`. |
+| `servlet/` | `ServletGenerico<T,C>`, `AuthServlet`, `DashboardServlet`, 10 servlets de recurso, `LocalDateAdapterUtil` | Enrutamiento HTTP, parseo estricto de query params y JSON, guardas RBAC/Anti-IDOR y transformación a DTOs de salida. |
+| `controller/` | `ControllerInterface`, `ControllerGenerico<T,D>`, `DashboardController`, 10 controllers | Reglas de negocio, validaciones de dominio, hidratación de entidades referenciadas, cálculo de KPIs y orquestación de operaciones complejas. |
+| `data/` | `EntityManagerUtil`, `DataGenerico<T>`, `DataDashboard`, `DataAlumno`, `DataCuota`, `DataPago`, `DataInscripcion`, `DataBecaAlumno`, `DataUsuario`, `DataCurso` | Acceso a datos con JPA/Hibernate, manejo manual de transacciones (`begin`/`commit`/`rollback`), consultas JPQL optimizadas, agregaciones de solo lectura y traducción de `SQLState`. |
 | `entities/` | `EntityInterface`, `Rol` y las 10 entidades JPA | Modelo de dominio y mapeo a tablas de PostgreSQL, incluyendo lógica financiera cohesionada (`Cuota.aplicarBeca`, `Cuota.registrarNuevoPago`). |
-| `dto/` | `*ResponseDTO`, `PaginaDTO<T>`, `PageRequest`, `ResumenCuotas*DTO`, `EstadoCuota`, DTOs de entrada | Contratos planos de entrada y salida desacoplados del grafo JPA. |
+| `dto/` | `*ResponseDTO`, `AlumnoResumenDTO`, `PaginaDTO<T>`, `PageRequest`, `ResumenCuotas*DTO`, `EstadoCuota`, `DashboardResumenDTO`, `EmisionCuotasCicloDTO`, `EstadoEmisionCiclo`, DTOs de entrada | Contratos planos de entrada y salida desacoplados del grafo JPA. |
 | `exceptions/` | `AutenticacionException`, `RecursoNoEncontradoException`, `ReglaNegocioException`, `AppException` | Jerarquía *unchecked* de excepciones de dominio e infraestructura. |
 | `util/` | `HttpErrorUtil`, `JwtUtil`, `PasswordUtil` | Traducción centralizada de excepciones a HTTP JSON, emisión/validación de JWT y hashing BCrypt. |
 
@@ -78,7 +78,7 @@ En el proyecto se resolvieron ambos problemas con **tres patrones complementario
    - `GET /api/cuotas` ejecuta la paginación SQL directa sobre `Cuota` + sus `@ManyToOne`, y luego una **única consulta agregada** `SELECT p.cuota.id, COALESCE(SUM(p.importe), 0), COUNT(p.id) FROM Pago p WHERE p.cuota.id IN :ids GROUP BY p.cuota.id` para calcular `totalPagado`, `saldoPendiente`, `cantidadPagos` y `estado`.
    - Cuando el usuario abre el detalle de pagos de una cuota puntual, Angular consulta bajo demanda `GET /api/pagos?cuotaId={id}`.
 3. **Paginación en 2 pasos (`DataPago`):** como `PagoResponseDTO` necesita el saldo pendiente actualizado de la cuota (`cuota.pagos`), la paginación ejecuta: (1) `COUNT`, (2) `SELECT p.id ... LIMIT/OFFSET`, (3) `SELECT DISTINCT p JOIN FETCH ... LEFT JOIN FETCH c.pagos WHERE p.id IN :ids` y (4) reordenamiento en memoria según la lista de IDs paginados.
-4. **KPIs agregados en BD (`resumenCuotas` y `GET /api/cuotas/resumen`):** se ejecutan **dos consultas agregadas separadas** (una sobre `Cuota` y otra sobre `Pago`) en lugar de un `LEFT JOIN` único, evitando así cualquier **doble conteo** cuando una cuota tiene múltiples pagos parciales y sin instanciar ninguna entidad en memoria.
+4. **KPIs agregados en BD (`resumenCuotas`, `GET /api/cuotas/resumen` y `GET /api/dashboard/resumen`):** se ejecutan **consultas agregadas separadas** (sobre `Cuota` y sobre `Pago`) en lugar de un `LEFT JOIN` único, evitando cualquier **doble conteo** cuando una cuota tiene múltiples pagos parciales y sin instanciar colecciones completas en memoria. En particular, `DataDashboard.obtenerMetricas(...)` ejecuta todas las agregaciones y proyecciones del tablero administrativo dentro de un único `EntityManager`, resuelve el año lectivo de referencia mediante fallback determinístico (`vigente hoy → anioConsultado → más reciente → null`) y usa una subconsulta `EXISTS` para contabilizar alumnos con cuota emitida en el año lectivo incluso si cambiaron de división.
 
 ### 3.3. Integridad Financiera y Concurrencia en Pagos
 El registro de un pago (`DataPago.add`) utiliza `em.find(Cuota.class, id, LockModeType.PESSIMISTIC_WRITE)` dentro de la transacción. Esto coloca un bloqueo de fila (`SELECT ... FOR UPDATE` en PostgreSQL) hasta el `commit`, impidiendo que dos solicitudes simultáneas superen el saldo pendiente. La regla de negocio vive dentro de `Cuota.registrarNuevoPago(p)`, que valida saldo y marca `pagoCompleto = true` aprovechando *Dirty Checking* de Hibernate. Además, `Pago` es inmutable (`PUT` y `DELETE` devuelven `409 Conflict`).
@@ -124,7 +124,7 @@ El endpoint **`GET /api/auth/check-status`** (protegido por `AuthFilter`) valida
 | `POST /api/auth/login` | Público | Público | Público |
 | `GET /api/auth/check-status` | Permitido | Permitido | Permitido |
 | **Catálogos** (`/api/cursos`, `/api/anioslectivos`, `/api/ciclos`, `/api/becas`) | `GET/POST/PUT/DELETE` | Solo `GET` | Solo `GET` |
-| **Usuarios** (`/api/usuarios`) | Gestión total (todos los roles) | `GET` todos; `POST/PUT/DELETE` **solo `ALUMNO_PADRE`** | Denegado (`403`) |
+| **Usuarios** (`/api/usuarios`, `/{id}`, `/{id}/alumnos`) | Gestión total (todos los roles) | `GET` todos (incl. `/{id}/alumnos`); `POST/PUT/DELETE` **solo `ALUMNO_PADRE`** | Denegado (`403`) |
 | `GET /api/alumnos`, `?q=`, `?apellido=`, `POST/PUT/DELETE`, `PUT /{dni}/usuario` | Permitido | Permitido | Denegado (`403`) |
 | `GET /api/alumnos/mis-alumnos` | Propios | Propios | **Sus hijos vinculados** |
 | `GET /api/alumnos/{dni}` y `GET /api/alumnos/{dni}/detalle` | Permitido *(con `usuarioId`/`usuarioEmail`)* | Permitido *(con `usuarioId`/`usuarioEmail`)* | **Anti-IDOR** *(sin `usuarioId`/`usuarioEmail`)* |
@@ -136,6 +136,7 @@ El endpoint **`GET /api/auth/check-status`** (protegido por `AuthFilter`) valida
 | `GET /api/cuotas?alumnoDni={dni}`, `/resumen?alumnoDni={dni}` y `/{id}` | Permitido | Permitido | **Anti-IDOR** |
 | **Pagos** global, `?formaPago`, `?fechaDesde`/`Hasta`, `POST` | Permitido | Permitido | Denegado (`403`) |
 | `GET /api/pagos?cuotaId={id}` y `/{id}` | Permitido | Permitido | **Anti-IDOR** |
+| **Dashboard** (`GET /api/dashboard/resumen`) | Permitido | Permitido | Denegado (`403`) |
 
 ---
 
@@ -177,6 +178,7 @@ Toda excepción lanzada en cualquier capa confluye en `HttpErrorUtil.manejarExce
 | **Becas de Alumnos** | `GET /api/becaalumno[?alumnoDni=&page=&size=]`, `GET /{id}`, `POST`, `PUT`, `DELETE` | Incluye `nombreAlumno`, `becaTipo`, `becaDescuento`. Impide solapamiento de fechas. |
 | **Cuotas** | `GET /api/cuotas[?alumnoDni=&cicloId=&mes=&estado=&page=&size=]`, **`GET /api/cuotas/resumen`**, `GET /{id}`, `POST`, **`POST /api/cuotas/generar`**, `PUT`, `DELETE` | Listado liviano sin `pagos`, con `estado` (`PAGADA`/`VENCIDA`/`PARCIAL`/`PENDIENTE`) y `cantidadPagos`; filtro `estado=IMPAGA`; orden `vencimiento DESC, id DESC` por alumno. |
 | **Pagos** | `GET /api/pagos[?formaPago=&fechaDesde=&fechaHasta=&page=&size=]`, `GET /api/pagos?cuotaId={id}`, `GET /{id}`, `POST` | Enriquecido con `alumnoDni`, `nombreAlumno`, `codigoPago`, `mes`, `anio`, `cuotaPagoCompleto`, `cuotaSaldoPendiente`. `PUT`/`DELETE` bloqueados (`409`). |
+| **Dashboard** | **`GET /api/dashboard/resumen[?anio=&mes=]`** | Solo lectura y exclusivo `DIRECTOR`/`SECRETARIO`. Consolida matrícula activa, cuotas no vencidas pagas, mora real (descontando pagos parciales), recaudación mensual vs. vencimientos y semáforo de emisión por ciclo (`COMPLETO`/`PARCIAL`/`PENDIENTE`/`SIN_ALUMNOS`). |
 
 ### Ejemplos de Respuestas Clave
 
@@ -236,6 +238,43 @@ Toda excepción lanzada en cualquier capa confluye en `HttpErrorUtil.manejarExce
 }
 ```
 
+#### Dashboard administrativo — `GET /api/dashboard/resumen?anio=2026&mes=12`
+```json
+{
+  "anioConsultado": 2026,
+  "mesConsultado": 12,
+  "anioLectivoVigente": { "id": 1, "anio": 2026, "fechaInicio": "2026-03-01", "fechaFin": "2026-12-20" },
+  "alumnosActivos": 142,
+  "totalAlumnosRegistrados": 165,
+  "cursosAbiertos": 8,
+  "cuotasNoVencidasTotal": 284,
+  "cuotasNoVencidasPagas": 210,
+  "porcentajeCuotasNoVencidasPagas": 73.94,
+  "importeVencidoPorCobrar": 485000.00,
+  "cantidadCuotasVencidas": 18,
+  "cantidadAlumnosConMora": 12,
+  "importeCobradoMes": 3250000.00,
+  "cantidadPagosMes": 98,
+  "importeVenceMes": 4100000.00,
+  "porcentajeCobradoSobreVencimientoMes": 79.27,
+  "ciclosConEmisionPendiente": 2,
+  "emisionCuotasPorCiclo": [
+    {
+      "cicloLectivoId": 10,
+      "anio": 2026,
+      "nivel": 1,
+      "division": 1,
+      "preceptor": "Laura Benítez",
+      "alumnosActivos": 28,
+      "cuotasGeneradasMes": 28,
+      "alumnosSinCuotaMes": 0,
+      "ultimoMesGenerado": 12,
+      "estadoEmision": "COMPLETO"
+    }
+  ]
+}
+```
+
 *(Para la referencia exhaustiva de interfaces TypeScript para Angular consultar [Guia API_Universidad.md](../Guia%20API_Universidad.md), y para el esquema formal OpenAPI 3.0.3 consultar `src/main/webapp/openApi2.yaml` o `/docs.html` con Tomcat encendido).*
 
 ---
@@ -263,9 +302,10 @@ mvn -o package -DskipTests
 Los tests utilizan una unidad de persistencia aislada (`UniversidadTestPU` en `src/test/resources/META-INF/persistence.xml`, SQLite en `target/test-universidad.db` con `pool_size=1`), por lo que no modifican PostgreSQL. Para cuidar CPU/RAM en equipos locales, se recomienda ejecutarlas de a una clase por vez:
 
 ```bash
-mvn -o test -Dtest=DtoEnriquecimientoTest           # 7 tests unitarios de DTOs y formato
-mvn -o test -Dtest=FiltrosYLegajoIntegracionTest    # 7 tests de integración JPA/JPQL/KPIs/migración
-mvn -o test -Dtest=ServletSeguridadYContratoTest    # 6 tests HTTP de RBAC, Anti-IDOR y contratos
+mvn -o test -Dtest=DtoEnriquecimientoTest               # 8 tests unitarios de DTOs y formato
+mvn -o test -Dtest=FiltrosYLegajoIntegracionTest        # 7 tests de integración JPA/JPQL/KPIs/migración
+mvn -o test -Dtest=ServletSeguridadYContratoTest        # 7 tests HTTP de RBAC, Anti-IDOR y contratos
+mvn -o test -Dtest=DashboardIntegracionYSeguridadTest   # 4 tests integrales de KPIs, fallback, mora y RBAC del Dashboard
 ```
 
 Adicionalmente, la carpeta `src/test/` cuenta con 8 archivos `.http` autenticados con JWT (`authTest.http`, `apiTest.http`, `cuotasPagos.http`, `inscripcionTest.http`, `cicloLectivoTest.http`, `cursoTest.http`, `test-validaciones.http`, `constructorFile.http`) ejecutables directamente desde el HTTP Client de IntelliJ IDEA contra Tomcat local.

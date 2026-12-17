@@ -1,7 +1,7 @@
 # Informe de Implementación de Inteligencia Artificial y Evolución de Planes — `UniversidadJPA`
 
 > **Propósito:** Documentar de manera transparente cómo se integró la Inteligencia Artificial (agentes de desarrollo asistido) en el proceso de ingeniería de **UniversidadJPA**, qué mecanismos de control se implementaron para gobernar su comportamiento, qué planes técnicos se formularon en cada etapa y cómo fueron revisados, corregidos y adaptados por el desarrollador humano para cumplir estrictamente con los requerimientos académicos y de negocio.  
-> **Fecha:** 16/12/2026
+> **Fecha:** 17/12/2026
 
 ---
 
@@ -43,6 +43,7 @@ Para evitar que el agente introdujera frameworks prohibidos (como Spring Boot o 
 | **Etapa 4** | 14–16/12/2026 | Auditoría de 48 warnings del IDE, CVE Logback, seguridad JPQL y `GET /api/auth/check-status` | `historial_ia/2026-12-15_warnings_ide_y_check_status.md`, `6e7be92` |
 | **Etapa 5A** | 16/12/2026 | Enriquecimiento de DTOs, filtros combinables, legajo consolidado, `motivoBaja` y suite JUnit 5 | `implementation_plan.md`, commit `1c22547` |
 | **Etapa 5B** | 16/12/2026 | Optimización de legajo liviano (`resumenCuotas`), `Cuota.pagos` `LAZY`, `GET /api/cuotas/resumen`, limpieza de warnings/TODOs y `AGENTS.md` | `implementation_plan_optimizacion_cuotas_legajo.md`, `walkthrough.md`, `AGENTS.md` |
+| **Etapa 6** | 16–17/12/2026 | Consulta `GET /api/usuarios/{id}/alumnos` (solo `dni` y `nombre`) y módulo **Dashboard Administrativo** (`GET /api/dashboard/resumen`) con agregaciones JPQL y suite dedicada | Commit `e0bb586`, `DashboardServlet`/`Controller`/`DataDashboard`, `DashboardIntegracionYSeguridadTest` |
 
 ---
 
@@ -130,13 +131,27 @@ Esta etapa evolucionó a través de **dos planes consecutivos (`/plan`)** y un c
 
 ---
 
+### Etapa 6 — Vínculo Inverso Usuario→Alumnos y Dashboard Administrativo (16–17 de diciembre de 2026)
+
+* **Consulta de alumnos por usuario (`GET /api/usuarios/{id}/alumnos` — commit `e0bb586`):**
+  * **Requerimiento humano:** habilitar un endpoint minimalista que devuelva únicamente `dni` y `nombre` de los alumnos vinculados a un usuario, exigiendo verificar rigurosamente que **solo `DIRECTOR` y `SECRETARIO`** puedan acceder.
+  * **Implementación verificada:** se creó `AlumnoResumenDTO` (únicamente `@Expose dni` y `@Expose nombre` en formato `"Apellido, Nombre"`), se agregó `UsuarioController.getAlumnosVinculados(Usuario)` validando existencia (`404`) sin N+1, y en `UsuarioServlet.doGet` se colocó la guarda `requerirRoles(req, resp, Rol.DIRECTOR, Rol.SECRETARIO)` **antes** de parsear el ID o consultar la base de datos (bloqueando con `403` incluso si `ALUMNO_PADRE` consulta su propio ID o un ID inexistente).
+* **Dashboard Administrativo (`GET /api/dashboard/resumen`):**
+  * **Requerimiento y diseño:** para evitar múltiples peticiones pesadas desde la pantalla principal de Angular, se implementó un módulo de solo lectura (`DashboardServlet` → `DashboardController` → `DataDashboard`) respaldado por `DashboardResumenDTO`, `EmisionCuotasCicloDTO` y el enum `EstadoEmisionCiclo` (`SIN_ALUMNOS`, `COMPLETO`, `PARCIAL`, `PENDIENTE`).
+  * **Decisiones técnicas y de calidad aplicadas:**
+    1. **Agregaciones puras en un único `EntityManager`:** sin cargar colecciones de entidades en memoria, respetando los patrones aprendidos en la Etapa 5B (dos consultas agregadas separadas para descontar pagos parciales de cuotas vencidas sin doble conteo).
+    2. **Robustez ante casos borde:** fallback jerárquico para el año lectivo de referencia (`vigente hoy → anioConsultado → más reciente → null`), subconsulta `EXISTS` para contemplar alumnos que cambiaron de división dentro del mismo año lectivo, y cálculos con `BigDecimal` (`RoundingMode.HALF_UP`) que evitan `NPE` y divisiones por cero incluso con la base de datos completamente vacía.
+    3. **Seguridad y pruebas automatizadas:** `DashboardServlet` aplica RBAC estricto (`DIRECTOR`/`SECRETARIO`, `403` para `ALUMNO_PADRE` incluso ante parámetros inválidos), valida `mes` (`1..12`) y `anio` (`1..9999`) con `400`, y responde `404` ante subrutas desconocidas. Todo quedó verificado en `DashboardIntegracionYSeguridadTest` (4 tests integrales), llevando la cobertura automatizada del backend a **26 tests JUnit 5** en verde y actualizando tanto `Guia API_Universidad.md` como la documentación de cátedra.
+
+---
+
 ## 4. Balance del Trabajo Humano–IA y Lecciones Aprendidas
 
 | Dimensión | Aporte de la IA | Dirección y Control del Desarrollador Humano |
 | :--- | :--- | :--- |
-| **Arquitectura y Negocio** | Propuestas rápidas de DTOs, JPQL `JOIN FETCH`, paginación en 2 pasos, `HttpErrorUtil` y agregaciones SQL sin doble conteo. | Definió el dominio real, corrigió permisos RBAC (`DIRECTOR` total, `SECRETARIO` jerárquico), impuso el cambio a legajo liviano y pagos bajo demanda, y nombró convenciones coherentes (`ReglaNegocioException`, `findByFiltros`). |
-| **Calidad y Seguridad** | Generación de 20 tests JUnit 5, validación allowlist en `DataGenerico`, sincronización de OpenAPI/Guía Angular/`.http`. | Auditó warnings del IDE, frenó `@SuppressWarnings` indiscriminados, detectó captura excesiva de `PersistenceException`, cuestionó riesgos de SQL Injection y null-safety, y exigió preservar trazabilidad del código. |
+| **Arquitectura y Negocio** | Propuestas rápidas de DTOs, JPQL `JOIN FETCH`, paginación en 2 pasos, `HttpErrorUtil`, agregaciones SQL sin doble conteo y módulo de Dashboard Administrativo. | Definió el dominio real, corrigió permisos RBAC (`DIRECTOR` total, `SECRETARIO` jerárquico, exclusividad en `/usuarios/{id}/alumnos` y `/dashboard/resumen`), impuso el cambio a legajo liviano y pagos bajo demanda, y nombró convenciones coherentes (`ReglaNegocioException`, `findByFiltros`). |
+| **Calidad y Seguridad** | Generación de 26 tests JUnit 5 (en 4 suites), validación allowlist en `DataGenerico`, sincronización de OpenAPI/Guía Angular/`.http`/docs de cátedra. | Auditó warnings del IDE, frenó `@SuppressWarnings` indiscriminados, detectó captura excesiva de `PersistenceException`, cuestionó riesgos de SQL Injection y null-safety, y exigió preservar trazabilidad del código. |
 | **Productividad Operativa** | Iteración estructurada vía `/plan` antes de tocar código y trazabilidad en artefactos (`implementation_plan.md`, `walkthrough.md`). | Creó reglas persistentes (`skills/universidad-*` y `AGENTS.md`) para evitar regresiones arquitectónicas y cuidar recursos de hardware al testear. |
 
 ### Conclusión
-La combinación de **planificación previa obligatoria (`/plan`)**, **reglas explícitas versionadas (`skills/` y `AGENTS.md`)**, **revisión crítica humana de cada entrega** (warnings del IDE, `TODO`s, `git diff`, seguridad) y **verificación automatizada (20 tests JUnit 5 + compilación Maven + pruebas `.http`)** permitió aprovechar la velocidad de la IA sin sacrificar control arquitectónico, calidad de código ni comprensión profunda del sistema para su defensa ante la cátedra.
+La combinación de **planificación previa obligatoria (`/plan`)**, **reglas explícitas versionadas (`skills/` y `AGENTS.md`)**, **revisión crítica humana de cada entrega** (warnings del IDE, `TODO`s, `git diff`, seguridad) y **verificación automatizada (26 tests JUnit 5 + compilación Maven + pruebas `.http`)** permitió aprovechar la velocidad de la IA sin sacrificar control arquitectónico, calidad de código ni comprensión profunda del sistema para su defensa ante la cátedra.

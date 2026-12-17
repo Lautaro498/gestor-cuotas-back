@@ -145,6 +145,54 @@ classDiagram
         }
     }
 
+    namespace Dashboard {
+        class DashboardResumenDTO {
+            <<Aggregate Response DTO>>
+            -int anioConsultado
+            -int mesConsultado
+            -AnioLectivo anioLectivoVigente
+            -long alumnosActivos
+            -long totalAlumnosRegistrados
+            -int cursosAbiertos
+            -long cuotasNoVencidasTotal
+            -long cuotasNoVencidasPagas
+            -double porcentajeCuotasNoVencidasPagas
+            -BigDecimal importeVencidoPorCobrar
+            -long cantidadCuotasVencidas
+            -long cantidadAlumnosConMora
+            -BigDecimal importeCobradoMes
+            -long cantidadPagosMes
+            -BigDecimal importeVenceMes
+            -double porcentajeCobradoSobreVencimientoMes
+            -int ciclosConEmisionPendiente
+            -List~EmisionCuotasCicloDTO~ emisionCuotasPorCiclo
+        }
+
+        class EmisionCuotasCicloDTO {
+            <<Item DTO>>
+            -Integer cicloLectivoId
+            -Integer anio
+            -Integer nivel
+            -Integer division
+            -String preceptor
+            -long alumnosActivos
+            -long cuotasGeneradasMes
+            -long alumnosSinCuotaMes
+            -Integer ultimoMesGenerado
+            -EstadoEmisionCiclo estadoEmision
+        }
+
+        class EstadoEmisionCiclo {
+            <<enumeration>>
+            SIN_ALUMNOS
+            COMPLETO
+            PARCIAL
+            PENDIENTE
+            +calcularEstado(long, long) EstadoEmisionCiclo
+            +esPendienteOParcial() boolean
+        }
+    }
+
     namespace Entrada_Operaciones {
         class GenerarCuotasDTO {
             <<Request DTO>>
@@ -168,6 +216,8 @@ classDiagram
     InscripcionesPorCicloPaginadoDTO "1" *-- "1" PaginaDTO : inscripciones
     CuotaResponseDTO "1" *-- "0..*" PagoItemDTO : pagos (si existen)
     PagosPorCuotaDTO "1" *-- "0..*" PagoItemDTO : pagos
+    DashboardResumenDTO "1" *-- "0..*" EmisionCuotasCicloDTO : emisionCuotasPorCiclo
+    EmisionCuotasCicloDTO "1" --> "1" EstadoEmisionCiclo : estadoEmision
 ```
 
 ---
@@ -188,6 +238,7 @@ classDiagram
 | `PagosPorCuotaDTO` + `PagoItemDTO` | Salida (agrupada) | `GET /api/pagos?cuotaId={id}` (`PagoItemDTO` también se reutiliza dentro de `CuotaResponseDTO.pagos`) |
 | `GenerarCuotasDTO` | Entrada | `POST /api/cuotas/generar` |
 | `MigrarCicloLectivoDTO` | Entrada | `POST /api/inscripciones/migracion` |
+| `DashboardResumenDTO` + `EmisionCuotasCicloDTO` + `EstadoEmisionCiclo` | Salida (agregada en BD) | `GET /api/dashboard/resumen[?mes=&anio=]` (solo `DIRECTOR`/`SECRETARIO`). `anioLectivoVigente` reutiliza la entidad `AnioLectivo` (`id`, `anio`, `fechaInicio`, `fechaFin`) y se omite si es `null`; `preceptor` y `ultimoMesGenerado` se omiten si son `null`. |
 
 ---
 
@@ -195,7 +246,8 @@ classDiagram
 
 | Tipo Java | JSON | TypeScript (Angular) |
 | :--- | :--- | :--- |
-| `Integer`, `int`, `long`, `BigDecimal` | `number` | `number` |
+| `Integer`, `int`, `long`, `double`, `BigDecimal` | `number` | `number` |
+| `enum` (ej. `EstadoEmisionCiclo`) | `string` | Union type (ej. `'SIN_ALUMNOS' \| 'COMPLETO' \| 'PARCIAL' \| 'PENDIENTE'`) |
 | `String` | `string` | `string` |
 | `Boolean` | `boolean` | `boolean` |
 | `LocalDate` | `string` (`"YYYY-MM-DD"`) | `string` |

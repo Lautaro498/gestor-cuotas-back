@@ -8,7 +8,7 @@
 
 Se desarrolló el backend cliente-servidor **UniversidadJPA** (*Gestor de Cuotas Escolares*), una aplicación web REST en **Java 21 (Jakarta EE 6 Servlets + JPA/Hibernate 6 + PostgreSQL)** diseñada para administrar la gestión académica y financiera de una institución educativa secundaria.
 
-El sistema permite administrar alumnos, años lectivos, cursos, ciclos lectivos, inscripciones, becas, asignaciones de becas a alumnos, generación individual y masiva de cuotas con cálculo automático de descuentos, registro transaccional de pagos (totales y parciales) con control de concurrencia, migración masiva de alumnos entre ciclos lectivos, consultas paginadas con filtros combinables, legajo consolidado liviano y un esquema completo de autenticación **JWT**, autorización por roles (**RBAC**) y protección **Anti-IDOR**. La interfaz web se consume desde un cliente SPA desarrollado en **Angular** que se comunica con esta API REST sobre Apache Tomcat.
+El sistema permite administrar alumnos, años lectivos, cursos, ciclos lectivos, inscripciones, becas, asignaciones de becas a alumnos, generación individual y masiva de cuotas con cálculo automático de descuentos, registro transaccional de pagos (totales y parciales) con control de concurrencia, migración masiva de alumnos entre ciclos lectivos, consultas paginadas con filtros combinables, legajo consolidado liviano, un **dashboard administrativo con KPIs en tiempo real** y un esquema completo de autenticación **JWT**, autorización por roles (**RBAC**) y protección **Anti-IDOR**. La interfaz web se consume desde un cliente SPA desarrollado en **Angular** que se comunica con esta API REST sobre Apache Tomcat.
 
 ---
 
@@ -26,7 +26,7 @@ A continuación se detalla cómo cada requerimiento de la cátedra fue cubierto 
     2. **ABMC de Años Lectivos** (`/api/anioslectivos/*` — `AnioLectivo`, `DataGenerico<AnioLectivo>`, `AnioLectivoController`, `AnioLectivoServlet`): `anio` único e inmutable, validación `fechaInicio <= fechaFin`.
     3. **ABMC de Cursos** (`/api/cursos/*` — `Curso`, `DataCurso`, `CursoController`, `CursoServlet`): par único `(nivel, division)`.
     4. **ABMC de Becas** (`/api/becas/*` — `Beca`, `DataGenerico<Beca>`, `BecaController`, `BecaServlet`): validación de `tipo` obligatorio y `descuento` en `(0, 100]`.
-    5. **ABMC de Usuarios** (`/api/usuarios/*` — `Usuario`, `DataUsuario`, `UsuarioController`, `UsuarioServlet`): email único normalizado, contraseña hasheada con **BCrypt** (cost 12) nunca expuesta en JSON, preservación de `passwordHash` en `PUT` y control jerárquico de roles.
+    5. **ABMC de Usuarios** (`/api/usuarios/*` — `Usuario`, `DataUsuario`, `UsuarioController`, `UsuarioServlet`): email único normalizado, contraseña hasheada con **BCrypt** (cost 12) nunca expuesta en JSON, preservación de `passwordHash` en `PUT`, control jerárquico de roles y consulta de alumnos vinculados (`GET /api/usuarios/{id}/alumnos`, solo `dni` y `nombre` para `DIRECTOR`/`SECRETARIO`).
 
   * **ABMC de entidades dependientes** *(requieren entidades previas existentes)* — **5 implementados**:
     1. **ABMC de Ciclos Lectivos** (`/api/ciclos/*` — `CicloLectivo`, `CicloLectivoController`, `CicloLectivoServlet`): depende de `AnioLectivo` y `Curso`; par único `(anioLectivo, curso)`; calcula automáticamente `cantidadAlumnos` activos vía `@Formula`.
@@ -46,13 +46,15 @@ A continuación se detalla cómo cada requerimiento de la cátedra fue cubierto 
     * Listado de Ciclos Lectivos (`GET /api/ciclos`): combina `CicloLectivo` + `AnioLectivo` + `Curso` + conteo activo de `Inscripcion`.
     * Listado de Becas Asignadas (`GET /api/becaalumno`): combina `BecaAlumno` + `Alumno` (`"Apellido, Nombre"`) + `Beca` (`tipo`, `descuento`).
     * Listado de Pagos por Cuota (`GET /api/pagos?cuotaId={id}`): devuelve `PagosPorCuotaDTO` con los pagos ordenados cronológicamente.
-  * **Listados complejos** *(con filtros combinables, búsqueda parcial y paginación server-side opcional `?page=&size=`)*:
+    * Listado de Alumnos Vinculados a un Usuario (`GET /api/usuarios/{id}/alumnos`): devuelve `AlumnoResumenDTO[]` únicamente con `dni` y `nombre` (`"Apellido, Nombre"`), restringido a `DIRECTOR` y `SECRETARIO`.
+  * **Listados complejos** *(con filtros combinables, búsqueda parcial, agregaciones en BD y paginación server-side opcional `?page=&size=`)*:
     * **Listado y Búsqueda de Alumnos** (`GET /api/alumnos?q=...&apellido=...`): búsqueda parcial case-insensitive sobre `apellido`, `nombre` o `dni` (`CAST(dni AS string)`).
     * **Listado de Inscripciones con Filtros** (`GET /api/inscripciones?anio=&activo=&alumnoDni=` y `?cicloId=`): filtros combinables por año lectivo, estado activo/inactivo, alumno o vista agrupada por ciclo (`InscripcionesPorCicloDTO` / `InscripcionesPorCicloPaginadoDTO`).
     * **Listado Liviano de Cuotas con Filtros Combinables y Estado Derivado** (`GET /api/cuotas?alumnoDni=&cicloId=&mes=&estado=`): soporta `PAGADA`, `PENDIENTE`, `VENCIDA`, `PARCIAL` e `IMPAGA`; ordena por vencimiento descendente para alumno; calcula `totalPagado`, `saldoPendiente`, `cantidadPagos` y `estado` mediante agregación SQL `SUM`/`COUNT` sin cargar la colección `pagos` (`FetchType.LAZY`).
     * **Listado de Pagos con Filtros Combinables** (`GET /api/pagos?formaPago=&fechaDesde=&fechaHasta=`): filtro case-insensitive por medio de pago y rango de fechas validado (`fechaDesde <= fechaHasta`), con datos enriquecidos del alumno y la cuota y paginación en 2 pasos.
     * **KPIs Agregados de Cuotas** (`GET /api/cuotas/resumen?alumnoDni=&cicloId=&mes=&estado=`): métricas financieras calculadas en BD (`totalCuotas`, `cuotasPagas`, `totalEmitido`, `totalBonificado`, `totalRecaudado`, `totalPendiente`).
     * **Legajo Consolidado Liviano** (`GET /api/alumnos/{dni}/detalle`): consolida alumno (con vínculo familiar según rol), inscripción activa más reciente, beca vigente a hoy y `resumenCuotas` agregado en BD.
+    * **Dashboard Administrativo Consolidado** (`GET /api/dashboard/resumen?anio=&mes=`): tablero de control exclusivo para `DIRECTOR` y `SECRETARIO`, calculado íntegramente por consultas JPQL agregadas en un único `EntityManager` (`DataDashboard` → `DashboardController` → `DashboardServlet`). Entrega año lectivo de referencia (con fallback automático), matrícula activa vs. registrada, cursos abiertos, porcentaje de cuotas no vencidas pagas, mora real (descontando pagos parciales sin doble conteo), recaudación mensual vs. vencimientos del período y el estado de emisión de cuotas por cada ciclo abierto (`COMPLETO`, `PARCIAL`, `PENDIENTE`, `SIN_ALUMNOS`).
 
 #### 2.1.2 - Aprobación directa
 
@@ -66,7 +68,7 @@ A continuación se detalla cómo cada requerimiento de la cátedra fue cubierto 
   2. **Promoción Anual de Cohorte (Inscripción en Ciclo Origen → Finalización del Año Lectivo → Migración Transaccional a Ciclo Destino → Nueva Generación de Cuotas):**
      * *Evento 1 (`DIRECTOR`):* Define el nuevo `AnioLectivo`, `Curso` y `CicloLectivo` destino.
      * *Evento 2 (`DIRECTOR`/`SECRETARIO`):* Una vez vencida `fechaFin` del ciclo anterior, ejecuta `POST /api/inscripciones/migracion` seleccionando los alumnos promovidos; el sistema da de baja lógica las inscripciones anteriores con motivo descriptivo y crea las nuevas inscripciones activas en una única transacción atómica.
-* ***Listados complejos***: 5 listados complejos con filtros combinables, ordenamiento determinístico y paginación opcional retrocompatible (`?page=&size=`) detallados en 2.1.1.
+* ***Listados complejos***: 6 listados/vistas complejas con filtros combinables, ordenamiento determinístico, agregaciones SQL (incluyendo el Dashboard Administrativo `GET /api/dashboard/resumen`) y paginación opcional retrocompatible (`?page=&size=`) detallados en 2.1.1.
 * ***Niveles de acceso***: **3 niveles de acceso** implementados con autenticación **JWT** (`POST /api/auth/login`, `GET /api/auth/check-status`), filtro global (`AuthFilter`), control **RBAC** y protección **Anti-IDOR**:
   * **`DIRECTOR`**: acceso total a todos los recursos, catálogos y administración de cualquier cuenta de usuario.
   * **`SECRETARIO`**: lectura de catálogos, gestión completa operativa (alumnos, inscripciones, becas de alumnos, cuotas, pagos) y gestión de usuarios restringida exclusivamente a cuentas `ALUMNO_PADRE` (sin escalación de privilegios).
@@ -98,12 +100,12 @@ A continuación se detalla cómo cada requerimiento de la cátedra fue cubierto 
 | :--- | :--- |
 | Cliente-servidor utilizable en browser | API REST JSON sobre HTTP consumida desde cliente web SPA en Angular (CORS habilitado en `CorsFilter`). |
 | Servidor de aplicaciones Java | **Apache Tomcat 10+** (Jakarta EE 6, empaquetado `.war` con Maven y Java 21). |
-| Servlets | **11 Servlets Jakarta (`jakarta.servlet.*`)** bajo `/api/*`, reutilizando la clase abstracta `ServletGenerico<T, C>` y `AuthServlet`. *(Nota: la capa de presentación se acordó/evolucionó como SPA Angular consumiendo API REST JSON en lugar de JSP/JSTL).* |
+| Servlets | **12 Servlets Jakarta (`jakarta.servlet.*`)** bajo `/api/*`, reutilizando la clase abstracta `ServletGenerico<T, C>`, junto con `AuthServlet` y `DashboardServlet`. *(Nota: la capa de presentación se acordó/evolucionó como SPA Angular consumiendo API REST JSON en lugar de JSP/JSTL).* |
 | Base de datos persistente mediante driver | **PostgreSQL** (`org.postgresql:postgresql:42.7.15`) a través de **JPA / Hibernate ORM 6.4.4.Final** (`EntityManagerUtil` + `persistence.xml`). Además se configuró **SQLite** (`sqlite-jdbc`) únicamente para pruebas automatizadas de integración. |
 | Arquitectura en capas | Separación estricta: `filter/` → `servlet/` → `controller/` → `data/` → `entities/`, apoyada por `dto/`, `exceptions/` y `util/`. |
 | Niveles de acceso y control de acceso | Autenticación **JWT** (`java-jwt`), hashing **BCrypt** (`at.favre.lib:bcrypt`), filtro `AuthFilter` + `CorsFilter` ordenados en `WEB-INF/web.xml`, **RBAC** de 3 roles y **Anti-IDOR**. |
 | Manejo de errores | `HttpErrorUtil` + excepciones propias + traducción de SQLState + logs con SLF4J/Logback. |
-| Pruebas y documentación de contrato | 20 tests automatizados con **JUnit 5** (unitarios, integración JPA y contratos HTTP/seguridad), especificación **OpenAPI 3.0.3** (`openApi2.yaml` + Swagger UI en `docs.html`), guía REST y batería de archivos `.http`. |
+| Pruebas y documentación de contrato | **26 tests automatizados con JUnit 5** (4 suites: DTOs, integración JPA/filtros/legajo, contratos/seguridad HTTP y dashboard administrativo), especificación **OpenAPI 3.0.3** (`openApi2.yaml` + Swagger UI en `docs.html`), guía REST y batería de archivos `.http`. |
 
 ---
 
@@ -222,8 +224,8 @@ erDiagram
 | ABMC simple | 1 x integ | 1 x integ | **5 implementados:** ABMC Alumnos (`/api/alumnos`), ABMC Años Lectivos (`/api/anioslectivos`), ABMC Cursos (`/api/cursos`), ABMC Becas (`/api/becas`), ABMC Usuarios (`/api/usuarios`). |
 | ABMC dependiente | 1 | 2 | **5 implementados:** ABMC Ciclos Lectivos (`/api/ciclos`), ABMC Inscripciones (`/api/inscripciones`), ABMC Becas de Alumnos (`/api/becaalumno`), ABMC Cuotas (`/api/cuotas`), Alta/Consulta Pagos (`/api/pagos`). |
 | CU NO-ABMC | 1 | 2 | **4 implementados:** Asignación de beca sin solapamiento (`POST /api/becaalumno`), Generación masiva de cuotas con descuento vigente (`POST /api/cuotas/generar`), Registro de pago con lock pesimista y control de saldo (`POST /api/pagos`), Migración masiva de alumnos entre ciclos (`POST /api/inscripciones/migracion`). |
-| Listado simple | 1 | 3(*) | **3+ implementados:** Ciclos con año/curso/cantidad de alumnos (`GET /api/ciclos`), Becas asignadas con alumno/beca (`GET /api/becaalumno`), Pagos de una cuota (`GET /api/pagos?cuotaId={id}`). |
-| Listado complejo | 0 | 1(*) | **5 implementados:** Alumnos por `?q=` / `?apellido=`, Inscripciones por `?cicloId=` / `?alumnoDni=` / `?anio=` / `?activo=`, Cuotas por `?alumnoDni=` / `?cicloId=` / `?mes=` / `?estado=` (incl. `IMPAGA`), Pagos por `?formaPago=` / `?fechaDesde=` / `?fechaHasta=`, y KPIs `GET /api/cuotas/resumen` + Legajo `GET /api/alumnos/{dni}/detalle` (todos con paginación server-side opcional). |
+| Listado simple | 1 | 3(*) | **4 implementados:** Ciclos con año/curso/cantidad de alumnos (`GET /api/ciclos`), Becas asignadas con alumno/beca (`GET /api/becaalumno`), Pagos de una cuota (`GET /api/pagos?cuotaId={id}`), Alumnos vinculados a un usuario (`GET /api/usuarios/{id}/alumnos`). |
+| Listado complejo | 0 | 1(*) | **6 implementados:** Alumnos por `?q=` / `?apellido=`, Inscripciones por `?cicloId=` / `?alumnoDni=` / `?anio=` / `?activo=`, Cuotas por `?alumnoDni=` / `?cicloId=` / `?mes=` / `?estado=` (incl. `IMPAGA`), Pagos por `?formaPago=` / `?fechaDesde=` / `?fechaHasta=`, KPIs `GET /api/cuotas/resumen` + Legajo `GET /api/alumnos/{dni}/detalle`, y Dashboard Administrativo `GET /api/dashboard/resumen?anio=&mes=` (todos los listados con paginación server-side opcional). |
 
 ##### Aprobación Directa
 
@@ -231,7 +233,7 @@ erDiagram
 | :--- | ---: | ---: | :--- |
 | ABMC | todos | todos | **Completos (10/10 entidades del modelo).** |
 | CU "Complejo" (nivel resumen) | 1 | 2 | **2 implementados:** (1) Ciclo financiero completo (Inscripción → Beca → Generación masiva de cuotas → Pagos parciales/totales → Legajo y KPIs); (2) Promoción anual de cohorte (Inscripción origen → Cierre de año lectivo → Migración masiva transaccional con `motivoBaja` → Cuotas nuevo ciclo). |
-| Listado complejo | 1 | 2 | **5 listados complejos** con filtros combinables, validación `400`, paginación server-side y cero N+1. |
+| Listado complejo | 1 | 2 | **6 listados/vistas complejas** con filtros combinables, validación `400`, agregaciones SQL (incl. Dashboard Administrativo), paginación server-side y cero N+1. |
 | Nivel de acceso | 2 | 2 | **3 niveles implementados:** `DIRECTOR`, `SECRETARIO` y `ALUMNO_PADRE` con JWT (`login` + `check-status`), `AuthFilter`, RBAC y Anti-IDOR. |
 | Manejo de errores | obligatorio | obligatorio | Implementado en todas las capas (`HttpErrorUtil`, `SQLState` PostgreSQL, códigos HTTP estrictos `400/401/403/404/409/500`). |
 | Requerimiento extra obligatorio (**) | 0 | 1 | **2 implementados** (ver tabla siguiente). |
@@ -260,6 +262,6 @@ erDiagram
 
 ## 4 - Criterio de Corrección (Autoevaluación de Cumplimiento)
 
-* **Código y Arquitectura:** Separación estricta en capas (`filter`, `servlet`, `controller`, `data`, `entities`, `dto`, `exceptions`, `util`), uso de genéricos (`ServletGenerico`, `ControllerGenerico`, `DataGenerico`), manejo seguro de transacciones y concurrencia (`PESSIMISTIC_WRITE`), eliminación de N+1 (`JOIN FETCH` + `FetchType.LAZY` + agregaciones SQL) y 20 tests automatizados en verde.
+* **Código y Arquitectura:** Separación estricta en capas (`filter`, `servlet`, `controller`, `data`, `entities`, `dto`, `exceptions`, `util`), uso de genéricos (`ServletGenerico`, `ControllerGenerico`, `DataGenerico`), manejo seguro de transacciones y concurrencia (`PESSIMISTIC_WRITE`), eliminación de N+1 (`JOIN FETCH` + `FetchType.LAZY` + agregaciones SQL en cuotas y dashboard) y **26 tests automatizados en verde**.
 * **Repositorio Git:** Historial incremental y trazable de commits desde la estructura inicial hasta las mejoras de seguridad, excepciones, logging, optimización REST y pruebas.
 * **Defensa:** Toda la arquitectura, reglas de negocio, medidas de seguridad y evolución asistida por IA se encuentran documentadas para su defensa técnica ante la cátedra.

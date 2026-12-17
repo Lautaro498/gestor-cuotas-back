@@ -2,8 +2,8 @@
 
 > **Documento:** Minuta consolidada de requerimientos y reglas de negocio desarrolladas  
 > **Proyecto:** UniversidadJPA (Backend API REST Java + Cliente Web Angular)  
-> **Versión:** 3.0 (Cierre de Implementación)  
-> **Fecha:** 16/12/2026  
+> **Versión:** 3.1 (Cierre de Implementación — incl. Dashboard Administrativo)  
+> **Fecha:** 17/12/2026  
 
 ---
 
@@ -15,6 +15,7 @@
 | 16/05/2025 | 1.0 | Abril Carballo, Lautaro Brancatti, Adrián Meca | Lista de requerimientos y primer modelo de dominio. |
 | 11/11/2025 | 2.1 | Lautaro Brancatti | Actualización de dominio y análisis preliminar asistido por IA (DER propuesto). |
 | 16/12/2026 | 3.0 | Lautaro Brancatti | Minuta final consolidada: especificación completa de todos los requerimientos funcionales, no funcionales, reglas de negocio implementadas, modelo de dominio definitivo, seguridad RBAC/Anti-IDOR y trazabilidad contra el relevamiento inicial. |
+| 17/12/2026 | 3.1 | Lautaro Brancatti | Incorporación del módulo **Dashboard Administrativo** (`GET /api/dashboard/resumen`) y del endpoint de consulta de alumnos vinculados a un usuario (`GET /api/usuarios/{id}/alumnos`), con sus reglas de negocio, seguridad RBAC y tests automatizados. |
 
 ---
 
@@ -43,7 +44,8 @@ El acceso se gestiona mediante cuentas de **Usuario** autenticadas por **JWT** c
 | Registro de pagos (efectivo, transferencia, tarjeta/digital) | **Implementado y mejorado** | `POST /api/pagos` soporta pagos totales y **pagos parciales acumulativos** (en el DER inicial era 1:1; se evolucionó a 1:N), bloqueo pesimista `PESSIMISTIC_WRITE` e inmutabilidad. |
 | Resumen de deuda y pagos del alumno | **Implementado** | Legajo liviano `GET /api/alumnos/{dni}/detalle` con `resumenCuotas` agregado en BD + `GET /api/cuotas?alumnoDni={dni}` paginado + `GET /api/cuotas/resumen` (KPIs) + `GET /api/pagos?cuotaId={id}` bajo demanda. |
 | Acceso de alumnos/padres para ver su estado de cuenta | **Implementado** | Rol `ALUMNO_PADRE` con JWT, `GET /api/alumnos/mis-alumnos` y protección Anti-IDOR en legajo, inscripciones, becas, cuotas, resúmenes y pagos. |
-| Gestión de usuarios desde secretaría | **Implementado** | `DIRECTOR` gestiona todos los usuarios; `SECRETARIO` gestiona exclusivamente cuentas `ALUMNO_PADRE` y vincula alumnos (`PUT /api/alumnos/{dni}/usuario`). |
+| Gestión de usuarios desde secretaría | **Implementado** | `DIRECTOR` gestiona todos los usuarios; `SECRETARIO` gestiona exclusivamente cuentas `ALUMNO_PADRE`, vincula alumnos (`PUT /api/alumnos/{dni}/usuario`) y consulta los alumnos vinculados a un usuario (`GET /api/usuarios/{id}/alumnos`). |
+| Tablero de control / métricas ejecutivas de gestión | **Implementado (mejora)** | Endpoint agregado `GET /api/dashboard/resumen?anio=&mes=` exclusivo para `DIRECTOR` y `SECRETARIO`: consolida matrícula activa, cuotas no vencidas pagas, mora real descontando pagos parciales, recaudación mensual vs. vencimientos y semáforo de emisión de cuotas por ciclo abierto. |
 | Emisión de ticket PDF por duplicado / impresión | **Alcance futuro** | Los datos estructurados del recibo (`PagoResponse`, `CuotaResponse`) quedan disponibles en la API para impresión desde Angular; la persistencia binaria de PDFs no forma parte de esta entrega. |
 | Importación de Excel (cursos/transferencias bancarias) y conciliación CBU | **Alcance opcional (futuro)** | Conservado como evolución futura fuera del núcleo MVP. |
 | Envío de notificaciones por email / pasarela externa de pagos | **Alcance opcional (futuro)** | Conservado como evolución futura; el campo `codigoPago` y `formaPago` dejan preparado el modelo. |
@@ -56,9 +58,9 @@ El sistema define **3 roles** (`org.universidadJPA.entities.Rol`):
 
 | Rol | Descripción | Alcance de Permisos |
 | :--- | :--- | :--- |
-| **`DIRECTOR`** | Dirección / Administrador general | Acceso completo (`GET`, `POST`, `PUT`, `DELETE`) sobre todos los catálogos, recursos operativos y cuentas de usuario de cualquier rol. Visualiza vínculo familiar (`usuarioId`, `usuarioEmail`) en el detalle de alumno. |
-| **`SECRETARIO`** | Personal administrativo / secretaría | Lectura de catálogos (`AnioLectivo`, `Curso`, `CicloLectivo`, `Beca`). Gestión completa sobre alumnos, inscripciones, migraciones, becas de alumnos, cuotas y pagos. Gestión de cuentas en `/api/usuarios` **restringida únicamente a cuentas `ALUMNO_PADRE`** (sin poder crear, editar, borrar ni escalar roles a `DIRECTOR` o `SECRETARIO`). |
-| **`ALUMNO_PADRE`** | Familia / Tutor / Alumno | Lectura de catálogos. Consulta de sus alumnos vinculados (`GET /api/alumnos/mis-alumnos`) y lectura de legajo, inscripciones, becas, cuotas, resumen de KPIs y pagos **exclusivamente de los alumnos vinculados a su usuario** (Anti-IDOR). Sin acceso a listados globales ni a operaciones de escritura. No visualiza `usuarioId`/`usuarioEmail`. |
+| **`DIRECTOR`** | Dirección / Administrador general | Acceso completo (`GET`, `POST`, `PUT`, `DELETE`) sobre todos los catálogos, recursos operativos y cuentas de usuario de cualquier rol. Visualiza vínculo familiar (`usuarioId`, `usuarioEmail`) en el detalle de alumno, alumnos por usuario (`GET /api/usuarios/{id}/alumnos`) y el Dashboard Administrativo (`GET /api/dashboard/resumen`). |
+| **`SECRETARIO`** | Personal administrativo / secretaría | Lectura de catálogos (`AnioLectivo`, `Curso`, `CicloLectivo`, `Beca`). Gestión completa sobre alumnos, inscripciones, migraciones, becas de alumnos, cuotas y pagos. Acceso al Dashboard Administrativo (`GET /api/dashboard/resumen`) y consulta de alumnos por usuario (`GET /api/usuarios/{id}/alumnos`). Gestión de cuentas en `/api/usuarios` **restringida únicamente a cuentas `ALUMNO_PADRE`** (sin poder crear, editar, borrar ni escalar roles a `DIRECTOR` o `SECRETARIO`). |
+| **`ALUMNO_PADRE`** | Familia / Tutor / Alumno | Lectura de catálogos. Consulta de sus alumnos vinculados (`GET /api/alumnos/mis-alumnos`) y lectura de legajo, inscripciones, becas, cuotas, resumen de KPIs y pagos **exclusivamente de los alumnos vinculados a su usuario** (Anti-IDOR). Sin acceso a listados globales, Dashboard Administrativo, `/api/usuarios` ni operaciones de escritura (`403 Forbidden`). No visualiza `usuarioId`/`usuarioEmail`. |
 
 ---
 
@@ -67,7 +69,7 @@ El sistema define **3 roles** (`org.universidadJPA.entities.Rol`):
 | Código | Módulo | Requerimiento Funcional | Endpoints Asociados |
 | :--- | :--- | :--- | :--- |
 | **RF-01** | Autenticación | Iniciar sesión con email y contraseña (BCrypt) obteniendo un JWT de 8 horas, y validar/renovar la sesión activa contra la base de datos. | `POST /api/auth/login`, `GET /api/auth/check-status` |
-| **RF-02** | Usuarios | Administrar cuentas de usuario (alta con hash BCrypt, consulta paginada, modificación preservando contraseña y baja) respetando la jerarquía de roles. | `GET/POST/PUT/DELETE /api/usuarios` |
+| **RF-02** | Usuarios | Administrar cuentas de usuario (alta con hash BCrypt, consulta paginada, modificación preservando contraseña y baja) respetando la jerarquía de roles, y listar `dni` y `nombre` de los alumnos vinculados a un usuario (solo `DIRECTOR`/`SECRETARIO`). | `GET/POST/PUT/DELETE /api/usuarios`, `GET /api/usuarios/{id}/alumnos` |
 | **RF-03** | Alumnos | Administrar el padrón de alumnos por DNI, buscar por texto libre (`?q=`: apellido, nombre o DNI) o `?apellido=`, vincular/desvincular una cuenta familiar y listar los alumnos propios del usuario autenticado. | `GET/POST/PUT/DELETE /api/alumnos`, `PUT /api/alumnos/{dni}/usuario`, `GET /api/alumnos/mis-alumnos` |
 | **RF-04** | Legajo | Consultar la vista consolidada liviana de un alumno: datos personales (y vínculo familiar para staff), inscripción activa más reciente, beca vigente a la fecha actual y resumen agregado de cuotas (`resumenCuotas`). | `GET /api/alumnos/{dni}/detalle`, `GET /api/alumnos/{dni}` |
 | **RF-05** | Años Lectivos | Administrar años lectivos con rango de vigencia (`fechaInicio`, `fechaFin`) y año único e inmutable. | `GET/POST/PUT/DELETE /api/anioslectivos` |
@@ -81,6 +83,7 @@ El sistema define **3 roles** (`org.universidadJPA.entities.Rol`):
 | **RF-13** | Generación Masiva | Generar en lote las cuotas de un rango de meses para todas las inscripciones activas de un ciclo lectivo en una transacción atómica. | `POST /api/cuotas/generar` |
 | **RF-14** | Gestión y KPIs de Cuotas | Consultar cuotas con filtros combinables (`alumnoDni`, `cicloId`, `mes`, `estado` incluyendo `IMPAGA`), estado derivado server-side, `cantidadPagos` sin cargar el detalle de pagos en listados, y consultar KPIs financieros agregados. | `GET /api/cuotas`, `GET /api/cuotas/resumen` |
 | **RF-15** | Pagos | Registrar pagos parciales o totales sobre una cuota con control de saldo y concurrencia, consultar pagos filtrados por `formaPago` y rango de fechas, y cargar pagos bajo demanda de una cuota específica. | `GET/POST /api/pagos`, `GET /api/pagos?cuotaId={id}` |
+| **RF-16** | Dashboard Administrativo | Consultar un tablero consolidado de solo lectura con KPIs de matrícula, cumplimiento de cuotas no vencidas, mora real, recaudación mensual vs. vencimientos y control de emisión de cuotas por cada ciclo abierto (exclusivo `DIRECTOR`/`SECRETARIO`). | `GET /api/dashboard/resumen[?anio=&mes=]` |
 
 ---
 
@@ -133,9 +136,20 @@ El sistema define **3 roles** (`org.universidadJPA.entities.Rol`):
 
 ### 6.7. Usuarios, Seguridad y Contrato HTTP
 * **RN-29 (Cuentas y autenticación):** El email se normaliza a minúsculas (`trim().toLowerCase()`) y es único (`409`). Las contraseñas se almacenan hasheadas con **BCrypt** (cost 12). Un usuario inactivo (`activo = false`) no puede autenticarse ni renovar sesión (`401 Unauthorized`). Ante credenciales inválidas siempre se devuelve un mensaje genérico para evitar enumeración de cuentas.
-* **RN-30 (Jerarquía en gestión de usuarios):** `SECRETARIO` solo puede crear, modificar o eliminar usuarios con rol `ALUMNO_PADRE` y no puede cambiar el rol de una cuenta hacia `DIRECTOR` o `SECRETARIO` (`403 Forbidden`).
+* **RN-30 (Jerarquía en gestión de usuarios):** `SECRETARIO` solo puede crear, modificar o eliminar usuarios con rol `ALUMNO_PADRE` y no puede cambiar el rol de una cuenta hacia `DIRECTOR` o `SECRETARIO` (`403 Forbidden`). Tanto `DIRECTOR` como `SECRETARIO` pueden consultar `GET /api/usuarios/{id}/alumnos` (que devuelve únicamente `dni` y `nombre` en formato `"Apellido, Nombre"`), mientras que `ALUMNO_PADRE` recibe `403 Forbidden` incluso consultando su propio ID.
 * **RN-31 (Anti-IDOR):** El rol `ALUMNO_PADRE` nunca puede acceder a listados globales (`403`), y al consultar cualquier recurso asociado a un alumno (`/{dni}`, `/{dni}/detalle`, `?alumnoDni=`, `?cuotaId=`, `/{id}`) el backend verifica en base de datos que el alumno pertenezca al `usuarioId` extraído del JWT antes de exponer datos (`403 Forbidden`, evitando incluso la enumeración de DNIs inexistentes).
 * **RN-32 (Integridad referencial):** Intentar eliminar un registro que posee registros hijos asociados en PostgreSQL (`SQLState 23503`) devuelve `409 Conflict` con un mensaje claro (en cuentas de usuario con alumnos asociados se recomienda desactivar con `activo = false`).
+
+### 6.8. Dashboard Administrativo
+* **RN-33 (Período consultado y fallback de año lectivo de referencia):** En `GET /api/dashboard/resumen`, `mes` (`1..12`) y `anio` (`1..9999`) son opcionales (por defecto, mes y año actuales del servidor; cualquier valor fuera de rango o no numérico devuelve `400 Bad Request`). El `anioLectivoVigente` de referencia se resuelve por orden de precedencia: (1) año lectivo vigente a la fecha actual (`fechaInicio <= hoy <= fechaFin`), (2) año lectivo coincidente con `anioConsultado`, (3) año lectivo más reciente (`anio DESC, id DESC`), o (4) `null` (omitido en JSON) si no existen años lectivos cargados.
+* **RN-34 (Mora real, recaudación mensual y porcentajes seguros):** La mora (`importeVencidoPorCobrar`) calcula el saldo pendiente real de todas las cuotas impagas con `vencimiento < hoy` descontando sus pagos parciales mediante dos consultas agregadas separadas (sin doble conteo y truncado a un mínimo de `0.00`), e informa también `cantidadCuotasVencidas` y `cantidadAlumnosConMora` (`COUNT(DISTINCT alumno.dni)`). La recaudación del período (`importeCobradoMes`, `cantidadPagosMes`) suma pagos cuya `fecha` cae dentro de `[1..finDeMes]` del `(anio, mes)` consultado, y se compara contra `importeVenceMes` (cuotas cuyo vencimiento cae en ese mes). Todos los porcentajes se calculan con `BigDecimal` (`RoundingMode.HALF_UP`, 2 decimales) y devuelven `0.0` cuando el denominador es `0` (inmune a divisiones por cero y BD vacía).
+* **RN-35 (Estado de emisión de cuotas por ciclo abierto):** Para cada ciclo lectivo del año lectivo de referencia (ordenado por `nivel ASC, division ASC, id ASC`), se determina cuántos alumnos activos ya tienen cuota emitida para `mesConsultado` en ese año lectivo (usando subconsulta `EXISTS` por alumno y año lectivo para contemplar cambios de división dentro del mismo año), junto con `alumnosSinCuotaMes`, `ultimoMesGenerado` y el estado `EstadoEmisionCiclo`:
+  * `SIN_ALUMNOS`: `alumnosActivos == 0`
+  * `COMPLETO`: `alumnosActivos > 0 && alumnosSinCuotaMes == 0`
+  * `PARCIAL`: `cuotasGeneradasMes > 0 && alumnosSinCuotaMes > 0`
+  * `PENDIENTE`: `alumnosActivos > 0 && cuotasGeneradasMes == 0`
+  El contador `ciclosConEmisionPendiente` totaliza los ciclos en estado `PENDIENTE` o `PARCIAL`.
+* **RN-36 (Acceso exclusivo al Dashboard):** `GET /api/dashboard/resumen` es accesible exclusivamente para `DIRECTOR` y `SECRETARIO`; `ALUMNO_PADRE` (o cualquier request sin rol) recibe `403 Forbidden` antes de validar parámetros o consultar la base de datos. Cualquier subruta desconocida bajo `/api/dashboard/*` responde `404 Not Found`.
 
 ---
 
@@ -143,12 +157,12 @@ El sistema define **3 roles** (`org.universidadJPA.entities.Rol`):
 
 | Código | Categoría | Especificación Implementada |
 | :--- | :--- | :--- |
-| **RNF-01** | Rendimiento / Sin N+1 | Uso sistemático de `JOIN FETCH` en relaciones `@ManyToOne`, cambio de `Cuota.pagos` a `FetchType.LAZY`, agregaciones SQL `SUM`/`COUNT` por página en listados de cuotas, paginación en 2 pasos en `DataPago` (evitando `HHH90003004`) y consultas agregadas directas para `resumenCuotas` y `GET /api/cuotas/resumen`. |
+| **RNF-01** | Rendimiento / Sin N+1 | Uso sistemático de `JOIN FETCH` en relaciones `@ManyToOne`, cambio de `Cuota.pagos` a `FetchType.LAZY`, agregaciones SQL `SUM`/`COUNT` por página en listados de cuotas, paginación en 2 pasos en `DataPago` (evitando `HHH90003004`) y consultas agregadas directas en BD (sin cargar colecciones en memoria) para `resumenCuotas`, `GET /api/cuotas/resumen` y `GET /api/dashboard/resumen` (`DataDashboard`). |
 | **RNF-02** | Escalabilidad de Payloads | Paginación server-side opcional y retrocompatible (`?page=&size=`, límite `MAX_SIZE = 100`), legajo liviano sin historial embebido y carga de pagos bajo demanda (`GET /api/pagos?cuotaId={id}`). |
 | **RNF-03** | Seguridad | Autenticación stateless JWT (`HMAC256`, expiración 8 h, secreto vía `JWT_SECRET`), BCrypt cost 12, orden estricto `CorsFilter -> AuthFilter`, consultas JPQL 100% parametrizadas (inmune a SQL Injection) y validación allowlist en `DataGenerico.ejecutarPaginado`. |
 | **RNF-04** | Observabilidad | Logging estructurado con SLF4J + Logback 1.6.8 en consola y archivo rotativo diario (30 días), auditando transacciones, logins, rechazos `401`/`403` y errores `500` correlacionados por `codigoError`. |
 | **RNF-05** | Consistencia de API | Respuestas JSON UTF-8 con fechas ISO `"YYYY-MM-DD"`, omisión de campos `null`, códigos HTTP estrictos (`200`, `201`, `400`, `401`, `403`, `404`, `409`, `500`) y contrato sincronizado en OpenAPI 3.0.3 + Guía Angular. |
-| **RNF-06** | Calidad y Verificabilidad | Suite automatizada de 20 tests JUnit 5 (unitarios de DTOs, integración Hibernate/SQLite y pruebas HTTP de seguridad RBAC/Anti-IDOR) + colección de pruebas `.http`. |
+| **RNF-06** | Calidad y Verificabilidad | Suite automatizada de **26 tests JUnit 5** (4 clases: unitarios de DTOs, integración Hibernate/SQLite de filtros/legajo, pruebas HTTP de seguridad RBAC/Anti-IDOR y pruebas integrales del Dashboard Administrativo) + colección de pruebas `.http`. |
 
 ---
 

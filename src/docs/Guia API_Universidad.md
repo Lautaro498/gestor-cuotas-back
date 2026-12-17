@@ -408,6 +408,43 @@ export interface CrearUsuarioRequest {
 export interface VincularUsuarioAlumnoRequest {
   usuarioId: number | null; // null para desvincular
 }
+
+// --- Dashboard Administrativo ---
+export type EstadoEmisionCiclo = 'SIN_ALUMNOS' | 'COMPLETO' | 'PARCIAL' | 'PENDIENTE';
+
+export interface EmisionCuotasCicloDTO {
+  cicloLectivoId: number;
+  anio: number;
+  nivel: number;
+  division: number;
+  preceptor?: string;         // Omitido si es null
+  alumnosActivos: number;
+  cuotasGeneradasMes: number;
+  alumnosSinCuotaMes: number;
+  ultimoMesGenerado?: number; // Omitido si aún no tiene cuotas generadas
+  estadoEmision: EstadoEmisionCiclo;
+}
+
+export interface DashboardResumenDTO {
+  anioConsultado: number;
+  mesConsultado: number;
+  anioLectivoVigente?: AnioLectivo; // Vigente hoy, o fallback al anioConsultado / más reciente; omitido si no hay ninguno
+  alumnosActivos: number;
+  totalAlumnosRegistrados: number;
+  cursosAbiertos: number;
+  cuotasNoVencidasTotal: number;
+  cuotasNoVencidasPagas: number;
+  porcentajeCuotasNoVencidasPagas: number;      // 0..100 redondeado a 2 decimales (0.0 si total == 0)
+  importeVencidoPorCobrar: number;              // Saldo pendiente real de cuotas vencidas impagas
+  cantidadCuotasVencidas: number;
+  cantidadAlumnosConMora: number;
+  importeCobradoMes: number;                    // Suma de pagos con fecha en (anio, mes)
+  cantidadPagosMes: number;
+  importeVenceMes: number;                      // Suma de cuotas con vencimiento en (anio, mes)
+  porcentajeCobradoSobreVencimientoMes: number; // Redondeado a 2 decimales (0.0 si importeVenceMes == 0)
+  ciclosConEmisionPendiente: number;            // Cantidad de ciclos en estado PENDIENTE o PARCIAL
+  emisionCuotasPorCiclo: EmisionCuotasCicloDTO[];
+}
 ```
 
 ---
@@ -609,6 +646,68 @@ export interface VincularUsuarioAlumnoRequest {
 
 ---
 
+### 3.10. Dashboard Administrativo (`/api/dashboard`)
+*Endpoint agregado de solo lectura calculado íntegramente mediante consultas agregadas en BD (sin traer colecciones completas a memoria). Exclusivo para `DIRECTOR` y `SECRETARIO` (`403` para `ALUMNO_PADRE`).*
+
+| Método | Ruta | Body / Query | Respuesta | Notas |
+| :--- | :--- | :--- | :--- | :--- |
+| `GET` | `/api/dashboard/resumen` | Query opcional: `?mes=12&anio=2026` | `200` `DashboardResumenDTO` / `400` / `403` | `mes` (`1..12`, por defecto mes actual del servidor) y `anio` (entero positivo, por defecto año actual del servidor). Devuelve `400 Bad Request` si algún parámetro es inválido. Calcula KPIs de matrícula, cuotas no vencidas, mora real (descontando pagos parciales), recaudación del período y estado de emisión de cuotas por ciclo abierto ordenado por `nivel ASC, division ASC, id ASC`. |
+
+#### Ejemplo de respuesta `GET /api/dashboard/resumen?anio=2026&mes=12` (`200 OK`)
+```json
+{
+  "anioConsultado": 2026,
+  "mesConsultado": 12,
+  "anioLectivoVigente": {
+    "id": 1,
+    "anio": 2026,
+    "fechaInicio": "2026-03-01",
+    "fechaFin": "2026-12-20"
+  },
+  "alumnosActivos": 142,
+  "totalAlumnosRegistrados": 165,
+  "cursosAbiertos": 8,
+  "cuotasNoVencidasTotal": 284,
+  "cuotasNoVencidasPagas": 210,
+  "porcentajeCuotasNoVencidasPagas": 73.94,
+  "importeVencidoPorCobrar": 485000.00,
+  "cantidadCuotasVencidas": 18,
+  "cantidadAlumnosConMora": 12,
+  "importeCobradoMes": 3250000.00,
+  "cantidadPagosMes": 98,
+  "importeVenceMes": 4100000.00,
+  "porcentajeCobradoSobreVencimientoMes": 79.27,
+  "ciclosConEmisionPendiente": 2,
+  "emisionCuotasPorCiclo": [
+    {
+      "cicloLectivoId": 10,
+      "anio": 2026,
+      "nivel": 1,
+      "division": 1,
+      "preceptor": "Laura Benítez",
+      "alumnosActivos": 28,
+      "cuotasGeneradasMes": 28,
+      "alumnosSinCuotaMes": 0,
+      "ultimoMesGenerado": 12,
+      "estadoEmision": "COMPLETO"
+    },
+    {
+      "cicloLectivoId": 11,
+      "anio": 2026,
+      "nivel": 1,
+      "division": 2,
+      "alumnosActivos": 24,
+      "cuotasGeneradasMes": 0,
+      "alumnosSinCuotaMes": 24,
+      "ultimoMesGenerado": 11,
+      "estadoEmision": "PENDIENTE"
+    }
+  ]
+}
+```
+
+---
+
 ## 4. Seguridad: Autenticación JWT, Roles (RBAC) y Anti-IDOR
 
 ### 4.1. Interceptor Angular y manejo de `401` / `403`
@@ -663,3 +762,4 @@ export const authInterceptor: HttpInterceptorFn = (req, next) => {
 | `GET /api/cuotas?alumnoDni={dni}`, `GET /api/cuotas/resumen?alumnoDni={dni}` (con `?cicloId`/`?mes`/`?estado` opcionales) y `GET /api/cuotas/{id}` | Permitido | Permitido | Solo si el alumno le pertenece (**Anti-IDOR**) |
 | **Pagos** (`GET` global, `?formaPago`, `?fechaDesde`, `?fechaHasta`, `POST`; `PUT`/`DELETE` bloqueados) | Permitido | Permitido | Denegado (`403`) |
 | `GET /api/pagos?cuotaId={id}` y `GET /api/pagos/{id}` | Permitido | Permitido | Solo si la cuota pertenece a un hijo vinculado (**Anti-IDOR**) |
+| **Dashboard** (`GET /api/dashboard/resumen`) | Permitido | Permitido | Denegado (`403`) |
