@@ -11,6 +11,8 @@ info:
     Nota sobre DELETE: Dado que ServletGenerico deserializa el cuerpo de la peticion para obtener el ID, las operaciones DELETE requieren enviar el objeto identificador en el body (por ejemplo, {"id": 1} o {"dni": 42150321}).
     Nota sobre paginacion (retrocompatible): Los endpoints GET de coleccion (incluidos los filtros ?apellido, ?cicloId y ?alumnoDni) aceptan los query params opcionales page (>= 1, default 1) y size (1..100, default 20). Si se omiten ambos, devuelven el arreglo/objeto clasico; si se envia al menos uno, devuelven PaginaDTO (o InscripcionesPorCicloPaginadoDTO en ?cicloId).
 servers:
+  - url: /
+    description: Servidor Actual
   - url: http://localhost:8080/universidad
     description: Servidor local Tomcat (Contexto /universidad)
 

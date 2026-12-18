@@ -11,7 +11,9 @@ RUN mvn -B package -DskipTests
 # Etapa 2: Runtime liviano con Apache Tomcat 10.1 (Jakarta Servlet 6.0 / JDK 21)
 FROM tomcat:10.1-jdk21-temurin-jammy
 
-RUN rm -rf /usr/local/tomcat/webapps/*
+# Deshabilitar puerto de shutdown 8005 (en Docker se detiene por SIGTERM y evita que Render lo detecte como puerto HTTP)
+RUN sed -i 's/port="8005"/port="-1"/' /usr/local/tomcat/conf/server.xml \
+    && rm -rf /usr/local/tomcat/webapps/*
 COPY --from=build /app/target/UniversidadJPA-1.0-SNAPSHOT.war /usr/local/tomcat/webapps/universidad.war
 
 EXPOSE 8080
