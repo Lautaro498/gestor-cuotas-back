@@ -11,4 +11,5 @@ out/
 src/docs/
 README.md
 docker-compose.yml
+docker-compose.db.yml
 Dockerfile

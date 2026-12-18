@@ -1,0 +1,8 @@
+# Imagen de produccion de PostgreSQL 16 con creacion automatica de tablas.
+# Cualquier .sql en /docker-entrypoint-initdb.d/ se ejecuta automaticamente
+# una unica vez al inicializar un volumen de datos vacio.
+FROM postgres:16-alpine
+
+COPY db/init/01_schema.sql /docker-entrypoint-initdb.d/01_schema.sql
+
+EXPOSE 5432
