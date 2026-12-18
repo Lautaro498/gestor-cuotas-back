@@ -39,7 +39,8 @@ public class AuthFilter implements Filter {
         String requestUri = req.getRequestURI();
         String path = requestUri.substring(contextPath.length());
 
-        if ("/api/auth/login".equals(path) || "/api/auth/login/".equals(path)) {
+        if ("/api/auth/login".equals(path) || "/api/auth/login/".equals(path)
+                || "/api/seed".equals(path) || "/api/seed/".equals(path)) {
             chain.doFilter(request, response);
             return;
         }

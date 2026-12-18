@@ -39,6 +39,7 @@ public class EntityManagerUtil {
         agregarSiPresente(props, "jakarta.persistence.jdbc.url", "DB_URL");
         agregarSiPresente(props, "jakarta.persistence.jdbc.user", "DB_USER");
         agregarSiPresente(props, "jakarta.persistence.jdbc.password", "DB_PASS");
+        agregarSiPresente(props, "hibernate.hbm2ddl.auto", "HIBERNATE_DDL_AUTO");
         return props;
     }
 

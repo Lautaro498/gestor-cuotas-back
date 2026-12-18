@@ -1,4 +1,0 @@
-Cuestiones abiertas:
-
-Lo reorganizo por capas o por clases. En DSW usabamos una carpeta por cada clase. Aca estoy usando una carpeta por cada capa. ??
-

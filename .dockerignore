@@ -1,0 +1,14 @@
+target/
+out/
+.git/
+.gitignore
+.idea/
+.smarttomcat/
+*.iml
+*.db
+.env
+*.env
+src/docs/
+README.md
+docker-compose.yml
+Dockerfile

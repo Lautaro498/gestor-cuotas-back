@@ -1,10 +1,334 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="es">
 <head>
     <meta charset="UTF-8">
-    <title>HOLA</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>UniversidadJPA — API REST</title>
+    <style>
+        :root {
+            --bg: #0f172a;
+            --card: #1e293b;
+            --card-border: #334155;
+            --text: #f8fafc;
+            --muted: #94a3b8;
+            --primary: #3b82f6;
+            --primary-hover: #2563eb;
+            --success: #10b981;
+            --success-hover: #059669;
+            --secondary: #334155;
+            --secondary-hover: #475569;
+            --danger: #ef4444;
+        }
+
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+        }
+
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, Helvetica, Arial, sans-serif;
+            background: radial-gradient(circle at top, #1e293b 0%, var(--bg) 65%);
+            color: var(--text);
+            min-height: 100vh;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            padding: 24px;
+        }
+
+        .card {
+            width: 100%;
+            max-width: 560px;
+            background: var(--card);
+            border: 1px solid var(--card-border);
+            border-radius: 16px;
+            padding: 36px 32px;
+            box-shadow: 0 20px 50px rgba(0, 0, 0, 0.35);
+        }
+
+        .badge {
+            display: inline-flex;
+            align-items: center;
+            gap: 8px;
+            font-size: 12px;
+            font-weight: 600;
+            letter-spacing: 0.04em;
+            text-transform: uppercase;
+            color: #6ee7b7;
+            background: rgba(16, 185, 129, 0.12);
+            border: 1px solid rgba(16, 185, 129, 0.3);
+            padding: 5px 12px;
+            border-radius: 999px;
+            margin-bottom: 18px;
+        }
+
+        .dot {
+            width: 8px;
+            height: 8px;
+            border-radius: 50%;
+            background: var(--success);
+            box-shadow: 0 0 8px var(--success);
+        }
+
+        h1 {
+            font-size: 28px;
+            font-weight: 700;
+            letter-spacing: -0.02em;
+            margin-bottom: 8px;
+        }
+
+        .subtitle {
+            color: var(--muted);
+            font-size: 15px;
+            line-height: 1.5;
+            margin-bottom: 26px;
+        }
+
+        .api-box {
+            background: #0f172a;
+            border: 1px solid var(--card-border);
+            border-radius: 10px;
+            padding: 12px 14px;
+            margin-bottom: 24px;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 12px;
+        }
+
+        .api-url {
+            font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+            font-size: 13px;
+            color: #93c5fd;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            white-space: nowrap;
+        }
+
+        .actions {
+            display: grid;
+            gap: 12px;
+        }
+
+        .btn {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            gap: 10px;
+            width: 100%;
+            padding: 13px 18px;
+            border-radius: 10px;
+            border: none;
+            font-size: 15px;
+            font-weight: 600;
+            cursor: pointer;
+            text-decoration: none;
+            color: var(--text);
+            transition: background 0.18s ease, transform 0.1s ease, opacity 0.18s ease;
+        }
+
+        .btn:active {
+            transform: scale(0.99);
+        }
+
+        .btn:disabled {
+            opacity: 0.6;
+            cursor: not-allowed;
+        }
+
+        .btn-primary {
+            background: var(--primary);
+        }
+
+        .btn-primary:hover:not(:disabled) {
+            background: var(--primary-hover);
+        }
+
+        .btn-success {
+            background: var(--success);
+        }
+
+        .btn-success:hover:not(:disabled) {
+            background: var(--success-hover);
+        }
+
+        .btn-secondary {
+            background: var(--secondary);
+        }
+
+        .btn-secondary:hover:not(:disabled) {
+            background: var(--secondary-hover);
+        }
+
+        .btn-small {
+            width: auto;
+            padding: 6px 12px;
+            font-size: 12px;
+            border-radius: 7px;
+            flex-shrink: 0;
+        }
+
+        .result {
+            margin-top: 22px;
+            padding: 16px;
+            border-radius: 10px;
+            font-size: 13px;
+            line-height: 1.5;
+            display: none;
+        }
+
+        .result.ok {
+            display: block;
+            background: rgba(16, 185, 129, 0.1);
+            border: 1px solid rgba(16, 185, 129, 0.35);
+            color: #d1fae5;
+        }
+
+        .result.error {
+            display: block;
+            background: rgba(239, 68, 68, 0.12);
+            border: 1px solid rgba(239, 68, 68, 0.4);
+            color: #fecaca;
+        }
+
+        .result h3 {
+            font-size: 14px;
+            margin-bottom: 8px;
+        }
+
+        .creds {
+            margin-top: 10px;
+            padding-top: 10px;
+            border-top: 1px solid rgba(255, 255, 255, 0.12);
+            font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+            font-size: 12px;
+            color: #e2e8f0;
+        }
+
+        .creds div {
+            margin-top: 3px;
+        }
+
+        .footer {
+            margin-top: 24px;
+            text-align: center;
+            font-size: 12px;
+            color: var(--muted);
+        }
+    </style>
 </head>
 <body>
-<h1>Hola Mundo</h1>
+<main class="card">
+    <div class="badge"><span class="dot"></span> Servicio activo</div>
+    <h1>UniversidadJPA API</h1>
+    <p class="subtitle">
+        Backend REST de gestión académica y administrativa con Java 21, Hibernate JPA, PostgreSQL y JWT.
+    </p>
+
+    <div class="api-box" title="URL base de la API REST">
+        <span id="apiUrlText" class="api-url">/api</span>
+        <button id="btnCopyApi" class="btn btn-secondary btn-small" type="button">Copiar</button>
+    </div>
+
+    <div class="actions">
+        <a id="btnDocs" class="btn btn-primary" href="./docs.html">
+            Documentación Swagger UI
+        </a>
+
+        <button id="btnSeed" class="btn btn-success" type="button">
+            Cargar datos de prueba (/seed)
+        </button>
+
+        <button id="btnApiUrl" class="btn btn-secondary" type="button">
+            Copiar URL base de la API
+        </button>
+    </div>
+
+    <section id="seedResult" class="result" aria-live="polite"></section>
+
+    <div class="footer">Jakarta Servlet 6.0 &middot; Hibernate 6 &middot; RBAC + JWT</div>
+</main>
+
+<script>
+    const basePath = window.location.pathname
+        .replace(/\/index\.html$/, '')
+        .replace(/\/$/, '');
+    const apiBaseUrl = `${window.location.origin}${basePath}/api`;
+    const seedUrl = `${basePath}/seed`;
+    const docsUrl = `${basePath}/docs.html`;
+
+    const apiUrlText = document.getElementById('apiUrlText');
+    const btnDocs = document.getElementById('btnDocs');
+    const btnSeed = document.getElementById('btnSeed');
+    const btnCopyApi = document.getElementById('btnCopyApi');
+    const btnApiUrl = document.getElementById('btnApiUrl');
+    const seedResult = document.getElementById('seedResult');
+
+    apiUrlText.textContent = apiBaseUrl;
+    btnDocs.href = docsUrl;
+
+    async function copiarApiUrl(boton, textoOriginal) {
+        try {
+            await navigator.clipboard.writeText(apiBaseUrl);
+            boton.textContent = '¡URL copiada!';
+            setTimeout(() => { boton.textContent = textoOriginal; }, 1800);
+        } catch {
+            window.prompt('Copiá la URL base de la API:', apiBaseUrl);
+        }
+    }
+
+    btnCopyApi.addEventListener('click', () => copiarApiUrl(btnCopyApi, 'Copiar'));
+    btnApiUrl.addEventListener('click', () => copiarApiUrl(btnApiUrl, 'Copiar URL base de la API'));
+
+    btnSeed.addEventListener('click', async () => {
+        btnSeed.disabled = true;
+        btnSeed.textContent = 'Cargando datos de prueba...';
+        seedResult.className = 'result';
+        seedResult.textContent = '';
+
+        try {
+            const response = await fetch(seedUrl, {
+                method: 'POST',
+                headers: { 'Accept': 'application/json' }
+            });
+            const data = await response.json();
+
+            if (!response.ok) {
+                throw new Error(data.error || `Error HTTP ${response.status}`);
+            }
+
+            const resumen = [
+                `Usuarios: +${data.usuariosCreados}`,
+                `Años: +${data.aniosLectivosCreados}`,
+                `Cursos: +${data.cursosCreados}`,
+                `Ciclos: +${data.ciclosLectivosCreados}`,
+                `Alumnos: +${data.alumnosCreados}`,
+                `Inscripciones: +${data.inscripcionesCreadas}`,
+                `Becas: +${data.becasCreadas}`,
+                `Becas asignadas: +${data.becasAlumnoCreadas}`,
+                `Cuotas: +${data.cuotasCreadas}`,
+                `Pagos: +${data.pagosCreados}`
+            ].join(' · ');
+
+            const credsHtml = (data.credencialesDemo || [])
+                .map(c => `<div>${c}</div>`)
+                .join('');
+
+            seedResult.className = 'result ok';
+            seedResult.innerHTML = `
+                <h3>${data.mensaje}</h3>
+                <div>${resumen}</div>
+                ${credsHtml ? `<div class="creds"><strong>Credenciales demo:</strong>${credsHtml}</div>` : ''}
+            `;
+        } catch (err) {
+            seedResult.className = 'result error';
+            seedResult.innerHTML = `<h3>No se pudo ejecutar el seed</h3><div>${err.message}</div>`;
+        } finally {
+            btnSeed.disabled = false;
+            btnSeed.textContent = 'Cargar datos de prueba (/seed)';
+        }
+    });
+</script>
 </body>
 </html>

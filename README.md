@@ -73,14 +73,14 @@ En cualquier otro entorno (u otra máquina con credenciales distintas), las sigu
 | `DB_URL` | URL JDBC de PostgreSQL | `jdbc:postgresql://localhost:5432/universidad_jpa` |
 | `DB_USER` | Usuario de la base de datos | `admin_universidad` |
 | `DB_PASS` | Contraseña de la base de datos | `root` |
+| `HIBERNATE_DDL_AUTO` | Modo DDL de Hibernate (ej. `update` en primer arranque o `validate`) | *(sin definir)* |
 | `JWT_SECRET` | Clave HMAC-SHA256 (mín. 32 caracteres en producción) | Clave dev local |
 | `JWT_EXPIRATION_HOURS` | Duración del token JWT en horas | `8` |
 | `FRONTEND_URL` | Orígenes CORS permitidos (separados por coma) | `http://localhost:4200,http://127.0.0.1:4200` |
 | `APP_ENV` | Con `production`, oculta `detalleTecnico` en errores `500` | `development` |
+| `API_PORT` | Puerto expuesto por Docker Compose en el host | `8080` |
 
-Plantillas disponibles en la raíz:
-- `.env.example` (para Docker / producción)
-- `environment.env.example` (referencia extendida)
+Plantilla disponible en la raíz: `.env.example` (copiar como `.env` antes de levantar Docker).
 
 > Nunca commitear archivos `.env` reales (están ignorados por `*.env` en `.gitignore`).
 
@@ -176,6 +176,8 @@ mvn test -Dtest=DashboardIntegracionYSeguridadTest
 ## Documentación técnica y de API
 
 - **Guía de Integración API REST (Angular):** [Guia API_Universidad.md](src/docs/Guia%20API_Universidad.md)
+- **Diagrama de Clases por Capas:** [Diagrama Clases Capas.md](src/docs/Diagrama%20Clases%20Capas.md)
+- **Diagramas de Secuencia:** [Diagramas Secuencia.md](src/docs/Diagramas%20Secuencia.md)
 - **Diagrama de DTOs:** [Diagrama DTOs.md](src/docs/Diagrama%20DTOs.md)
 - **Capas y Responsabilidades:** [Guia Capas y Responsabilidades .md](src/docs/Guia%20Capas%20y%20Responsabilidades%20.md)
 - **Manejo de Excepciones y Seguridad:** [Guia Excepciones JAVA.md](src/docs/Guia%20Excepciones%20JAVA.md)
