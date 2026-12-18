@@ -65,22 +65,27 @@ CREATE DATABASE universidad_jpa OWNER admin_universidad;
 
 ### 3. Configurar variables de entorno
 
-Para desarrollo local, `src/main/resources/META-INF/persistence.xml` incluye valores por defecto (`localhost:5432/universidad_jpa`, `admin_universidad` / `root`).  
-En cualquier otro entorno (u otra máquina con credenciales distintas), las siguientes variables de entorno sobreescriben automáticamente la configuración:
+`src/main/resources/META-INF/persistence.xml` **no contiene credenciales**. Toda la configuración se resuelve mediante `EnvConfig` con el siguiente orden de prioridad:
 
-| Variable | Descripción | Valor por defecto (local) |
-| :--- | :--- | :--- |
-| `DB_URL` | URL JDBC de PostgreSQL | `jdbc:postgresql://localhost:5432/universidad_jpa` |
-| `DB_USER` | Usuario de la base de datos | `admin_universidad` |
-| `DB_PASS` | Contraseña de la base de datos | `root` |
-| `HIBERNATE_DDL_AUTO` | Modo DDL de Hibernate (ej. `update` en primer arranque o `validate`) | *(sin definir)* |
-| `JWT_SECRET` | Clave HMAC-SHA256 (mín. 32 caracteres en producción) | Clave dev local |
-| `JWT_EXPIRATION_HOURS` | Duración del token JWT en horas | `8` |
-| `FRONTEND_URL` | Orígenes CORS permitidos (separados por coma) | `http://localhost:4200,http://127.0.0.1:4200` |
-| `APP_ENV` | Con `production`, oculta `detalleTecnico` en errores `500` | `development` |
-| `API_PORT` | Puerto expuesto por Docker Compose en el host | `8080` |
+1. **Variables de entorno del sistema / servidor / Docker** (`System.getenv`) — *siempre tienen prioridad en producción*.
+2. **Propiedades JVM** (`-DCLAVE=valor`).
+3. **Archivo `.env` local** en la raíz del proyecto — *ideal para desarrollo local en IntelliJ (SmartTomcat / Tomcat nativo); está ignorado por Git (`*.env`)*.
 
-Plantilla disponible en la raíz: `.env.example` (copiar como `.env` antes de levantar Docker).
+| Variable | Obligatoria | Descripción | Valor por defecto |
+| :--- | :---: | :--- | :--- |
+| `DB_URL` | Sí | URL JDBC de PostgreSQL | *(sin default — obligatoria)* |
+| `DB_USER` | Sí | Usuario de PostgreSQL | *(sin default — obligatoria)* |
+| `DB_PASS` | Sí | Contraseña de PostgreSQL | *(sin default — obligatoria)* |
+| `HIBERNATE_DDL_AUTO` | No | Modo DDL de Hibernate (ej. `update` en primer arranque o `validate`) | *(sin definir)* |
+| `JWT_SECRET` | En prod | Clave HMAC-SHA256 (mín. 32 caracteres en producción) | Clave dev local |
+| `JWT_EXPIRATION_MINUTES` | No | Duración del JWT en minutos (permite < 1 hora; tiene prioridad sobre horas) | *(sin definir)* |
+| `JWT_EXPIRATION_HOURS` | No | Duración del JWT en horas | `8` |
+| `FRONTEND_URL` | No | Orígenes CORS permitidos (separados por coma) | `http://localhost:4200,http://127.0.0.1:4200` |
+| `APP_ENV` | No | Con `production`, oculta `detalleTecnico` en errores `500` | `development` |
+| `ALLOW_SEED` | No | Con `false`, deshabilita el endpoint `POST /seed` | `true` |
+| `API_PORT` | No | Puerto expuesto por Docker Compose en el host | `8080` |
+
+Plantilla disponible en la raíz: `.env.example` (en desarrollo local: `cp .env.example .env` y ajustá tus credenciales locales).
 
 > Nunca commitear archivos `.env` reales (están ignorados por `*.env` en `.gitignore`).
 
@@ -114,16 +119,17 @@ Plantilla disponible en la raíz: `.env.example` (copiar como `.env` antes de le
 La API quedará disponible en:
 `http://localhost:8080/universidad/api/...`
 
-#### Opción C: Con Docker (sin instalar Java, Maven ni PostgreSQL en el host)
+#### Opción C: Con Docker (API independiente conectada a PostgreSQL externo)
 1. Creá el archivo `.env` a partir de la plantilla:
    ```bash
    cp .env.example .env
    ```
-2. Editá `.env` con tus credenciales y una clave `JWT_SECRET` generada con `openssl rand -base64 48`.
-3. Levantá los servicios (`api` + `db` PostgreSQL 16) usando `Dockerfile` y `docker-compose.yml`:
+2. Editá `.env` apuntando `DB_URL`, `DB_USER` y `DB_PASS` a tu servidor PostgreSQL externo y cargá una clave `JWT_SECRET` generada con `openssl rand -base64 48`.
+3. Levantá el contenedor de la API:
    ```bash
    docker compose up -d --build
    ```
+   *(También podés desplegar directamente usando el `Dockerfile` en plataformas como Render, Railway o Fly.io configurando las mismas variables de entorno en el panel).*
 4. Verificá estado y logs:
    ```bash
    docker compose ps
@@ -181,4 +187,5 @@ mvn test -Dtest=DashboardIntegracionYSeguridadTest
 - **Diagrama de DTOs:** [Diagrama DTOs.md](src/docs/Diagrama%20DTOs.md)
 - **Capas y Responsabilidades:** [Guia Capas y Responsabilidades .md](src/docs/Guia%20Capas%20y%20Responsabilidades%20.md)
 - **Manejo de Excepciones y Seguridad:** [Guia Excepciones JAVA.md](src/docs/Guia%20Excepciones%20JAVA.md)
+- **Informe de Despliegue (Tomcat, WAR y Variables de Entorno):** [Informe Despliegue Tomcat y Variables de Entorno.md](src/docs/Informe%20Despliegue%20Tomcat%20y%20Variables%20de%20Entorno.md)
 - **Colecciones HTTP de prueba:** `src/test/*.http`

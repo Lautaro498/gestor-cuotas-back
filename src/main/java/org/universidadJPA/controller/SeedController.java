@@ -3,6 +3,7 @@ package org.universidadJPA.controller;
 import org.universidadJPA.data.DataSeed;
 import org.universidadJPA.dto.SeedResponseDTO;
 import org.universidadJPA.exceptions.ReglaNegocioException;
+import org.universidadJPA.util.EnvConfig;
 
 public class SeedController {
 
@@ -17,7 +18,7 @@ public class SeedController {
     }
 
     public SeedResponseDTO ejecutarSeed() {
-        String allowSeed = System.getenv("ALLOW_SEED");
+        String allowSeed = EnvConfig.get("ALLOW_SEED");
         if ("false".equalsIgnoreCase(allowSeed)) {
             throw new ReglaNegocioException("El endpoint /seed se encuentra deshabilitado por configuracion (ALLOW_SEED=false).");
         }

@@ -3,6 +3,8 @@ package org.universidadJPA.filter;
 import jakarta.servlet.*;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+import org.universidadJPA.util.EnvConfig;
+
 import java.io.IOException;
 import java.util.LinkedHashSet;
 import java.util.Set;
@@ -16,8 +18,8 @@ public class CorsFilter implements Filter {
 
     private static Set<String> construirOrigenesPermitidos() {
         Set<String> origenes = new LinkedHashSet<>();
-        String frontendUrl = System.getenv("FRONTEND_URL");
-        if (frontendUrl != null && !frontendUrl.isBlank()) {
+        String frontendUrl = EnvConfig.get("FRONTEND_URL");
+        if (frontendUrl != null) {
             for (String item : frontendUrl.split(",")) {
                 String limpio = item.trim();
                 if (!limpio.isEmpty()) {

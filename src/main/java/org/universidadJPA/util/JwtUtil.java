@@ -12,7 +12,7 @@ import java.time.temporal.ChronoUnit;
 public final class JwtUtil {
 
     private static final String ISSUER = "universidad-api";
-    private static final long EXPIRACION_HORAS = obtenerExpiracionHoras();
+    private static final long EXPIRACION_MINUTOS = obtenerExpiracionMinutos();
 
     private static final String SECRET = obtenerSecreto();
     private static final Algorithm ALGORITHM = Algorithm.HMAC256(SECRET);
@@ -23,24 +23,35 @@ public final class JwtUtil {
     private JwtUtil() {
     }
 
-    private static long obtenerExpiracionHoras() {
-        String envHoras = System.getenv("JWT_EXPIRATION_HOURS");
-        if (envHoras != null && !envHoras.isBlank()) {
+    private static long obtenerExpiracionMinutos() {
+        String envMinutos = EnvConfig.get("JWT_EXPIRATION_MINUTES");
+        if (envMinutos != null) {
             try {
-                long horas = Long.parseLong(envHoras.trim());
+                long minutos = Long.parseLong(envMinutos);
+                if (minutos > 0) {
+                    return minutos;
+                }
+            } catch (NumberFormatException ignored) {
+                // Usa fallback en horas si no es numerico
+            }
+        }
+        String envHoras = EnvConfig.get("JWT_EXPIRATION_HOURS");
+        if (envHoras != null) {
+            try {
+                long horas = Long.parseLong(envHoras);
                 if (horas > 0) {
-                    return horas;
+                    return horas * 60L;
                 }
             } catch (NumberFormatException ignored) {
                 // Usa valor por defecto si la variable no es numerica
             }
         }
-        return 8L;
+        return 8L * 60L;
     }
 
     private static String obtenerSecreto() {
-        String envSecret = System.getenv("JWT_SECRET");
-        if (envSecret != null && !envSecret.isBlank()) {
+        String envSecret = EnvConfig.get("JWT_SECRET");
+        if (envSecret != null) {
             return envSecret;
         }
         // Solo para desarrollo local: definir JWT_SECRET en produccion (min. 32 caracteres)
@@ -57,7 +68,7 @@ public final class JwtUtil {
                 .withSubject(String.valueOf(usuario.getId()))
                 .withClaim("rol", usuario.getRol().name())
                 .withIssuedAt(ahora)
-                .withExpiresAt(ahora.plus(EXPIRACION_HORAS, ChronoUnit.HOURS))
+                .withExpiresAt(ahora.plus(EXPIRACION_MINUTOS, ChronoUnit.MINUTES))
                 .sign(ALGORITHM);
     }
 

@@ -3,6 +3,7 @@ package org.universidadJPA.data;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.EntityManagerFactory;
 import jakarta.persistence.Persistence;
+import org.universidadJPA.util.EnvConfig;
 
 import java.util.HashMap;
 import java.util.Map;
@@ -36,18 +37,26 @@ public class EntityManagerUtil {
         if (!DEFAULT_PERSISTENCE_UNIT.equals(puName)) {
             return props;
         }
-        agregarSiPresente(props, "jakarta.persistence.jdbc.url", "DB_URL");
-        agregarSiPresente(props, "jakarta.persistence.jdbc.user", "DB_USER");
-        agregarSiPresente(props, "jakarta.persistence.jdbc.password", "DB_PASS");
-        agregarSiPresente(props, "hibernate.hbm2ddl.auto", "HIBERNATE_DDL_AUTO");
-        return props;
-    }
+        String url = EnvConfig.get("DB_URL");
+        String user = EnvConfig.get("DB_USER");
+        String pass = EnvConfig.get("DB_PASS");
 
-    private static void agregarSiPresente(Map<String, String> props, String jpaKey, String envName) {
-        String valor = System.getenv(envName);
-        if (valor != null && !valor.isBlank()) {
-            props.put(jpaKey, valor.trim());
+        if (url == null || user == null || pass == null) {
+            throw new IllegalStateException(
+                    "Faltan variables de entorno obligatorias de base de datos (DB_URL, DB_USER, DB_PASS). " +
+                    "Configuralas en el servidor/Docker o crea un archivo '.env' local a partir de '.env.example'."
+            );
         }
+
+        props.put("jakarta.persistence.jdbc.url", url);
+        props.put("jakarta.persistence.jdbc.user", user);
+        props.put("jakarta.persistence.jdbc.password", pass);
+
+        String ddlAuto = EnvConfig.get("HIBERNATE_DDL_AUTO");
+        if (ddlAuto != null) {
+            props.put("hibernate.hbm2ddl.auto", ddlAuto);
+        }
+        return props;
     }
 
     public static EntityManager getEntityManager() {

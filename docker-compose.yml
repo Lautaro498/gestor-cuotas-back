@@ -1,36 +1,17 @@
 services:
-  db:
-    image: postgres:16-alpine
-    restart: unless-stopped
-    environment:
-      POSTGRES_DB: universidad_jpa
-      POSTGRES_USER: ${DB_USER}
-      POSTGRES_PASSWORD: ${DB_PASS}
-    volumes:
-      - pg_data:/var/lib/postgresql/data
-    healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U ${DB_USER} -d universidad_jpa"]
-      interval: 10s
-      timeout: 5s
-      retries: 5
-
   api:
     build: .
     restart: unless-stopped
-    depends_on:
-      db:
-        condition: service_healthy
     environment:
-      DB_URL: ${DB_URL:-jdbc:postgresql://db:5432/universidad_jpa}
+      DB_URL: ${DB_URL}
       DB_USER: ${DB_USER}
       DB_PASS: ${DB_PASS}
       HIBERNATE_DDL_AUTO: ${HIBERNATE_DDL_AUTO:-}
       JWT_SECRET: ${JWT_SECRET}
       JWT_EXPIRATION_HOURS: ${JWT_EXPIRATION_HOURS:-8}
+      JWT_EXPIRATION_MINUTES: ${JWT_EXPIRATION_MINUTES:-}
       FRONTEND_URL: ${FRONTEND_URL}
       APP_ENV: ${APP_ENV:-production}
+      ALLOW_SEED: ${ALLOW_SEED:-true}
     ports:
       - "${API_PORT:-8080}:8080"
-
-volumes:
-  pg_data:

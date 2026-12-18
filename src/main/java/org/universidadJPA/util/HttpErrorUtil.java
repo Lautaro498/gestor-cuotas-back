@@ -56,7 +56,7 @@ public final class HttpErrorUtil {
         Map<String, String> body = new LinkedHashMap<>();
         body.put("error", MENSAJE_ERROR_INTERNO);
         body.put("codigoError", codigoError);
-        if (!"production".equalsIgnoreCase(System.getenv("APP_ENV"))) {
+        if (!"production".equalsIgnoreCase(EnvConfig.get("APP_ENV"))) {
             body.put("detalleTecnico", detalleTecnico);
         }
 
